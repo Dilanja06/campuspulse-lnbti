@@ -13,6 +13,7 @@ export const Login: React.FC = () => {
   const [showForgotModal, setShowForgotModal] = useState(false);
   const [resetEmail, setResetEmail] = useState('');
   const [resetStatus, setResetStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [showDemoAccounts, setShowDemoAccounts] = useState(false);
   const navigate = useNavigate();
   const { signIn, signInDemoPreset, resetPassword } = useAuth();
   const { isDark, toggleTheme } = useTheme();
@@ -23,7 +24,7 @@ export const Login: React.FC = () => {
     setErrorMsg('');
 
     try {
-      const res = await signIn(email, password);
+      const res = await signIn(email, password, rememberMe);
       if (res.success) {
         navigate(getRoleHomeRoute(res.role));
       } else {
@@ -265,30 +266,41 @@ export const Login: React.FC = () => {
         {/* Sandbox Demo Quick Role Access (Only visible when VITE_DEMO_MODE=true) */}
         {isDemoModeEnabled && (
           <div className="flex flex-col gap-xs pt-xs border-t border-light-outline-variant">
-            <div className="flex items-center justify-between">
-              <span className="font-label text-label-sm text-light-on-surface-variant font-medium">
-                Sandbox Quick Role Access (Dev Only):
-              </span>
+            <button
+              type="button"
+              onClick={() => setShowDemoAccounts((prev) => !prev)}
+              className="flex items-center justify-between w-full py-1 text-left bg-transparent border-0 cursor-pointer p-0 text-light-on-surface-variant hover:text-light-on-surface transition-colors"
+            >
+              <div className="flex items-center gap-xs">
+                <span className="material-symbols-outlined text-[18px]">
+                  {showDemoAccounts ? 'expand_less' : 'expand_more'}
+                </span>
+                <span className="font-label text-label-sm font-medium">
+                  {showDemoAccounts ? 'Hide Quick Demo Accounts' : 'Show Quick Demo Accounts (Dev/Testing)'}
+                </span>
+              </div>
               <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-warning-container text-on-warning-container font-semibold">
                 VITE_DEMO_MODE
               </span>
-            </div>
-            <div className="grid grid-cols-2 gap-xs">
-              {quickRoles.map((qr) => (
-                <button
-                  key={qr.email}
-                  type="button"
-                  onClick={() => handleQuickLogin(qr.email)}
-                  disabled={loading}
-                  className="flex items-center gap-xs px-sm py-xs rounded bg-light-surface-container-low hover:bg-light-surface-container-high border border-light-outline-variant text-left transition-colors cursor-pointer text-light-on-surface"
-                >
-                  <span className="material-symbols-outlined text-[16px] text-light-primary" aria-hidden="true">
-                    {qr.icon}
-                  </span>
-                  <span className="font-label text-label-sm truncate">{qr.label}</span>
-                </button>
-              ))}
-            </div>
+            </button>
+            {showDemoAccounts && (
+              <div className="grid grid-cols-2 gap-xs pt-xs animate-fadeIn">
+                {quickRoles.map((qr) => (
+                  <button
+                    key={qr.email}
+                    type="button"
+                    onClick={() => handleQuickLogin(qr.email)}
+                    disabled={loading}
+                    className="flex items-center gap-xs px-sm py-xs rounded bg-light-surface-container-low hover:bg-light-surface-container-high border border-light-outline-variant text-left transition-colors cursor-pointer text-light-on-surface"
+                  >
+                    <span className="material-symbols-outlined text-[16px] text-light-primary" aria-hidden="true">
+                      {qr.icon}
+                    </span>
+                    <span className="font-label text-label-sm truncate">{qr.label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
 

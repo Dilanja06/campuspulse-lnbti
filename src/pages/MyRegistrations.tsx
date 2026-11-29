@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
 import { RegistrationItem } from '../types';
 import { getEventCoverImage } from '../utils/eventImages';
+import { ConfirmModal } from '../components/ConfirmModal';
 
 function formatHoldRemaining(expiresAt?: string): string | null {
   if (!expiresAt) return null;
@@ -22,6 +23,7 @@ export const MyRegistrations: React.FC = () => {
   const [registrations, setRegistrations] = useState<RegistrationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('all');
+  const [cancelTarget, setCancelTarget] = useState<RegistrationItem | null>(null);
   const [, setTick] = useState(0);
 
   const loadRegs = async () => {
@@ -46,9 +48,10 @@ export const MyRegistrations: React.FC = () => {
     return () => window.clearInterval(t);
   }, []);
 
-  const handleCancel = async (reg: RegistrationItem) => {
-    if (!window.confirm(`Cancel your registration ${reg.reg_code} for ${reg.event_title}?`)) return;
-    await dataService.cancelRegistration(reg.id);
+  const handleConfirmCancel = async () => {
+    if (!cancelTarget) return;
+    await dataService.cancelRegistration(cancelTarget.id);
+    setCancelTarget(null);
     await loadRegs();
   };
 
@@ -198,7 +201,7 @@ export const MyRegistrations: React.FC = () => {
                     {(reg.status === 'confirmed' || reg.status === 'pending' || reg.status === 'payment_pending') && (
                       <button
                         type="button"
-                        onClick={() => handleCancel(reg)}
+                        onClick={() => setCancelTarget(reg)}
                         className="px-md py-xs rounded border border-light-outline-variant bg-transparent text-light-error font-label text-label-md font-semibold cursor-pointer hover:bg-light-error-container/30"
                       >
                         Cancel Seat
@@ -211,6 +214,16 @@ export const MyRegistrations: React.FC = () => {
           </div>
         )}
       </main>
+
+      <ConfirmModal
+        isOpen={!!cancelTarget}
+        title="Cancel Event Registration"
+        message={`Are you sure you want to cancel your seat for ${cancelTarget?.event_title} (${cancelTarget?.reg_code})? If you paid a registration fee, an automatic refund review will be initiated.`}
+        confirmLabel="Yes, Cancel Seat"
+        isDanger={true}
+        onConfirm={handleConfirmCancel}
+        onCancel={() => setCancelTarget(null)}
+      />
     </AppLayout>
   );
 };

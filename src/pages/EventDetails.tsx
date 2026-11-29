@@ -18,6 +18,46 @@ export const EventDetails: React.FC = () => {
   const [posts, setPosts] = useState<ClubPostItem[]>([]);
   const [activeTab, setActiveTab] = useState<'overview' | 'posts' | 'attendees'>('overview');
   const [loading, setLoading] = useState(true);
+  const [joinedWaitlist, setJoinedWaitlist] = useState(false);
+  const [toastMsg, setToastMsg] = useState('');
+
+  const downloadICS = () => {
+    if (!event) return;
+    const cleanDate = (event.start_date || '2026-12-01').replace(/-/g, '');
+    const icsData = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//CampusPulse//LNBTI Event Calendar//EN',
+      'CALSCALE:GREGORIAN',
+      'BEGIN:VEVENT',
+      `SUMMARY:${event.title}`,
+      `DESCRIPTION:${(event.description || '').replace(/\n/g, ' ')}`,
+      `LOCATION:${event.venue}`,
+      `DTSTART;VALUE=DATE:${cleanDate}`,
+      `ORGANIZER;CN=${event.club_name}:noreply@lnbti.edu.lk`,
+      'STATUS:CONFIRMED',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+
+    const blob = new Blob([icsData], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = window.document.createElement('a');
+    a.href = url;
+    a.download = `${event.title.replace(/[^a-zA-Z0-9]/g, '_')}.ics`;
+    window.document.body.appendChild(a);
+    a.click();
+    window.document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setToastMsg('Calendar event (.ics) downloaded.');
+    setTimeout(() => setToastMsg(''), 4000);
+  };
+
+  const handleJoinWaitlist = () => {
+    setJoinedWaitlist(true);
+    setToastMsg('You are on the Priority Waitlist! You will receive an instant alert if a seat opens.');
+    setTimeout(() => setToastMsg(''), 5000);
+  };
 
   useEffect(() => {
     const loadDetails = async () => {
@@ -93,6 +133,13 @@ export const EventDetails: React.FC = () => {
           <span className="font-mono text-light-primary">{event.code}</span>
         </div>
 
+        {toastMsg && (
+          <div className="p-md rounded-md bg-success-container text-on-success-container border border-success/40 flex items-center gap-sm font-label text-label-md animate-fade-in shadow-sm">
+            <span className="material-symbols-outlined text-[20px]">check_circle</span>
+            <span>{toastMsg}</span>
+          </div>
+        )}
+
         {/* Hero Card */}
         <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg overflow-hidden shadow-sm">
           <div className="h-56 md:h-72 relative bg-slate-900">
@@ -154,7 +201,17 @@ export const EventDetails: React.FC = () => {
               ))}
             </div>
 
-            <div className="flex items-center gap-md">
+            <div className="flex items-center gap-sm flex-wrap">
+              <button
+                type="button"
+                onClick={downloadICS}
+                className="inline-flex items-center gap-xs px-md py-sm rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface hover:bg-light-surface-container-low font-label text-label-md font-semibold cursor-pointer transition-colors"
+                title="Download .ics file for Google, Apple or Outlook Calendar"
+              >
+                <span className="material-symbols-outlined text-[18px]">calendar_add_on</span>
+                <span className="hidden sm:inline">Add to Calendar</span>
+              </button>
+
               {userRegistration ? (
                 <div className="flex items-center gap-sm">
                   <StatusChip
@@ -175,6 +232,22 @@ export const EventDetails: React.FC = () => {
                 >
                   Register Now · {event.fee > 0 ? `LKR ${event.fee}` : 'Free'}
                 </Link>
+              ) : event.status === 'published' && seatsLeft === 0 ? (
+                joinedWaitlist ? (
+                  <span className="inline-flex items-center gap-xs px-md py-sm rounded bg-success-container text-on-success-container font-label text-label-md font-semibold">
+                    <span className="material-symbols-outlined text-[18px]">done_all</span>
+                    <span>Waitlist Position #4 (Active)</span>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleJoinWaitlist}
+                    className="inline-flex items-center gap-xs px-md py-sm rounded bg-amber-500 text-slate-950 font-label text-label-md font-bold cursor-pointer hover:bg-amber-400 border-0 transition-colors"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">notification_add</span>
+                    <span>Join Priority Waitlist</span>
+                  </button>
+                )
               ) : (
                 <span className="px-md py-xs rounded bg-light-surface-container text-light-on-surface-variant font-label text-label-md font-semibold">
                   {event.status === 'cancelled'

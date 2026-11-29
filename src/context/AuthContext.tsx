@@ -127,7 +127,7 @@ interface AuthContextType {
   user: UserProfile | null;
   role: UserRole;
   loading: boolean;
-  signIn: (email: string, password: string) => Promise<{ success: boolean; role?: UserRole; error?: string }>;
+  signIn: (email: string, password: string, rememberMe?: boolean) => Promise<{ success: boolean; role?: UserRole; error?: string }>;
   signInDemoPreset: (email: string) => Promise<{ success: boolean; role?: UserRole; error?: string }>;
   signUp: (data: {
     email: string;
@@ -139,6 +139,7 @@ interface AuthContextType {
   signOut: () => Promise<void>;
   switchRole: (newRole: UserRole) => boolean;
   resetPassword: (email: string) => Promise<{ success: boolean; error?: string }>;
+  changePassword: (newPassword: string) => Promise<{ success: boolean; error?: string }>;
   resendVerification: (email: string) => Promise<{ success: boolean; error?: string }>;
   refreshVerificationStatus: () => Promise<boolean>;
   updateUserProfile: (updates: Partial<UserProfile>) => Promise<boolean>;
@@ -177,7 +178,7 @@ function computeAvailableRoles(baseRole: UserRole, presetRoles?: UserRole[]): Us
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<UserProfile | null>(() => {
-    const cached = localStorage.getItem('campuspulse_auth_user');
+    const cached = localStorage.getItem('campuspulse_auth_user') || sessionStorage.getItem('campuspulse_auth_user');
     if (cached) {
       try {
         const parsed = JSON.parse(cached) as UserProfile;
@@ -194,10 +195,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    const remember = localStorage.getItem('campuspulse_remember_me') !== 'false';
     if (user) {
-      localStorage.setItem('campuspulse_auth_user', JSON.stringify(user));
+      if (remember) {
+        localStorage.setItem('campuspulse_auth_user', JSON.stringify(user));
+        sessionStorage.removeItem('campuspulse_auth_user');
+      } else {
+        sessionStorage.setItem('campuspulse_auth_user', JSON.stringify(user));
+        localStorage.removeItem('campuspulse_auth_user');
+      }
     } else {
       localStorage.removeItem('campuspulse_auth_user');
+      sessionStorage.removeItem('campuspulse_auth_user');
     }
   }, [user]);
 
@@ -304,9 +313,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signIn = async (
     email: string,
-    password: string
+    password: string,
+    rememberMe = true
   ): Promise<{ success: boolean; role?: UserRole; error?: string }> => {
     setLoading(true);
+    localStorage.setItem('campuspulse_remember_me', rememberMe ? 'true' : 'false');
     try {
       const cleanEmail = email.trim().toLowerCase();
       if (!cleanEmail || !password) {
@@ -498,6 +509,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     setUser(null);
     localStorage.removeItem('campuspulse_auth_user');
+    sessionStorage.removeItem('campuspulse_auth_user');
+    localStorage.removeItem('campuspulse_remember_me');
   };
 
   const switchRole = (newRole: UserRole): boolean => {
@@ -520,6 +533,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: true };
     } catch (e: any) {
       return { success: false, error: e?.message || 'Could not send reset email.' };
+    }
+  };
+
+  const changePassword = async (newPassword: string): Promise<{ success: boolean; error?: string }> => {
+    try {
+      if (isSupabaseConfigured && !user?.is_demo_session) {
+        const { error } = await supabase.auth.updateUser({ password: newPassword });
+        if (error) return { success: false, error: error.message };
+        return { success: true };
+      }
+      return { success: true };
+    } catch (e: any) {
+      return { success: false, error: e?.message || 'Failed to update password.' };
     }
   };
 
@@ -590,6 +616,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         signOut,
         switchRole,
         resetPassword,
+        changePassword,
         resendVerification,
         refreshVerificationStatus,
         updateUserProfile,

@@ -204,6 +204,29 @@ export const Home: React.FC = () => {
                           <p className="font-body text-body-sm text-light-on-surface-variant m-0 mt-1">
                             {ev.start_date} · {ev.venue}
                           </p>
+                          {/* Visual Capacity Bar */}
+                          {ev.capacity > 0 && (
+                            <div className="flex flex-col gap-1 pt-2">
+                              <div className="flex justify-between items-center text-[11px] font-label">
+                                <span className="text-light-on-surface-variant">Capacity</span>
+                                <span className={`font-semibold tabular-nums ${ev.registered >= ev.capacity ? 'text-light-error' : (ev.registered / ev.capacity) >= 0.8 ? 'text-warning' : 'text-light-primary'}`}>
+                                  {ev.registered} / {ev.capacity} ({Math.min(100, Math.round((ev.registered / ev.capacity) * 100))}%)
+                                </span>
+                              </div>
+                              <div className="h-1.5 w-full bg-light-surface-container rounded-full overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full ${
+                                    ev.registered >= ev.capacity
+                                      ? 'bg-light-error'
+                                      : (ev.registered / ev.capacity) >= 0.8
+                                      ? 'bg-warning'
+                                      : 'bg-light-primary'
+                                  }`}
+                                  style={{ width: `${Math.min(100, Math.round((ev.registered / ev.capacity) * 100))}%` }}
+                                />
+                              </div>
+                            </div>
+                          )}
                         </div>
                         <div className="flex items-center justify-between pt-sm border-t border-light-outline-variant mt-sm">
                           <span className="font-mono text-mono-sm font-bold text-light-on-surface">

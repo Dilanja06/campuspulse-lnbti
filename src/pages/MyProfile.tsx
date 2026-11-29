@@ -5,7 +5,7 @@ import { dataService } from '../services/dataService';
 import { SupportRequestItem } from '../types';
 
 export const MyProfile: React.FC = () => {
-  const { user, updateUserProfile } = useAuth();
+  const { user, updateUserProfile, changePassword } = useAuth();
   const [name, setName] = useState(user?.name || '');
   const [faculty, setFaculty] = useState(user?.faculty || 'Faculty of Computing');
   const [prefRegistration, setPrefRegistration] = useState(user?.pref_registration ?? true);
@@ -13,6 +13,12 @@ export const MyProfile: React.FC = () => {
   const [prefAnnouncements, setPrefAnnouncements] = useState(user?.pref_announcements ?? true);
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileMsg, setProfileMsg] = useState('');
+
+  // Password Change
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordStatus, setPasswordStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [savingPassword, setSavingPassword] = useState(false);
 
   // Support / Device Transfer / Privacy Request (S17)
   const [requests, setRequests] = useState<SupportRequestItem[]>([]);
@@ -54,6 +60,34 @@ export const MyProfile: React.FC = () => {
     }
   };
 
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordStatus(null);
+
+    if (newPassword.length < 8) {
+      setPasswordStatus({ type: 'error', message: 'New password must be at least 8 characters long.' });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordStatus({ type: 'error', message: 'New password and confirmation do not match.' });
+      return;
+    }
+
+    setSavingPassword(true);
+    try {
+      const res = await changePassword(newPassword);
+      if (res.success) {
+        setPasswordStatus({ type: 'success', message: 'Password updated successfully.' });
+        setNewPassword('');
+        setConfirmPassword('');
+      } else {
+        setPasswordStatus({ type: 'error', message: res.error || 'Failed to update password.' });
+      }
+    } finally {
+      setSavingPassword(false);
+    }
+  };
+
   const handleSupportSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user || !subject.trim()) return;
@@ -90,14 +124,15 @@ export const MyProfile: React.FC = () => {
         )}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-xl items-start">
-          {/* Identity & Preferences Form */}
-          <form
-            onSubmit={handleSaveProfile}
-            className="lg:col-span-7 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md shadow-sm"
-          >
-            <h2 className="font-headline text-headline-sm text-light-on-surface font-semibold m-0">
-              Identity &amp; Notification Preferences
-            </h2>
+          <div className="lg:col-span-7 flex flex-col gap-lg">
+            {/* Identity & Preferences Form */}
+            <form
+              onSubmit={handleSaveProfile}
+              className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md shadow-sm"
+            >
+              <h2 className="font-headline text-headline-sm text-light-on-surface font-semibold m-0">
+                Identity &amp; Notification Preferences
+              </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-md">
               <label className="flex flex-col gap-xs">
@@ -187,6 +222,71 @@ export const MyProfile: React.FC = () => {
               </button>
             </div>
           </form>
+
+          {/* Account Security & Password Change */}
+          <form
+            onSubmit={handleChangePassword}
+            className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md shadow-sm"
+          >
+            <div className="flex items-center gap-xs">
+              <span className="material-symbols-outlined text-light-primary text-[24px]">lock_reset</span>
+              <h2 className="font-headline text-headline-sm text-light-on-surface font-semibold m-0">
+                Account Security &amp; Password
+              </h2>
+            </div>
+            <p className="font-body text-body-sm text-light-on-surface-variant m-0">
+              Update your login credentials. Use a strong password containing at least 8 characters.
+            </p>
+
+            {passwordStatus && (
+              <div
+                className={`p-sm rounded text-body-sm border ${
+                  passwordStatus.type === 'success'
+                    ? 'bg-success-container/30 border-success text-on-success-container'
+                    : 'bg-light-error-container text-light-on-error-container border-light-error/30'
+                }`}
+              >
+                {passwordStatus.message}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-md">
+              <label className="flex flex-col gap-xs">
+                <span className="font-label text-label-md font-semibold">New Password</span>
+                <input
+                  type="password"
+                  required
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Min 8 characters"
+                  className="px-md py-sm rounded border border-light-outline bg-light-surface-container-lowest font-body text-body-md"
+                />
+              </label>
+
+              <label className="flex flex-col gap-xs">
+                <span className="font-label text-label-md font-semibold">Confirm New Password</span>
+                <input
+                  type="password"
+                  required
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter password"
+                  className="px-md py-sm rounded border border-light-outline bg-light-surface-container-lowest font-body text-body-md"
+                />
+              </label>
+            </div>
+
+            <div className="flex justify-end pt-xs">
+              <button
+                type="submit"
+                disabled={savingPassword}
+                className="px-lg py-sm rounded bg-light-primary text-light-on-primary font-label text-label-md font-semibold border-0 cursor-pointer disabled:opacity-50"
+              >
+                {savingPassword ? 'Updating Password...' : 'Update Password'}
+              </button>
+            </div>
+          </form>
+        </div>
 
           {/* Bound Device & Support Requests */}
           <div className="lg:col-span-5 flex flex-col gap-lg">

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { dataService } from '../../services/dataService';
-import { ProposalItem, ProposalDocument } from '../../types';
+import { ProposalItem, ProposalDocument, ProposalRevision } from '../../types';
 import { DocumentViewerModal } from '../../components/DocumentViewerModal';
 import { getProposalDocuments } from '../../utils/documentUtils';
 
@@ -17,6 +17,7 @@ export const StageDecisionSignOff: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [activeDocument, setActiveDocument] = useState<ProposalDocument | null>(null);
+  const [revisions, setRevisions] = useState<ProposalRevision[]>([]);
 
   useEffect(() => {
     const fetchProposal = async () => {
@@ -28,6 +29,10 @@ export const StageDecisionSignOff: React.FC = () => {
           found = all.find((p) => p.code === 'PROP-1084' || p.stage === 3) || all[0];
         }
         setProposal(found || null);
+        if (found) {
+          const revs = await dataService.getProposalRevisions(found.id);
+          setRevisions(revs);
+        }
       } catch (err) {
         console.error('Failed to load proposal for authority sign-off:', err);
       } finally {
@@ -39,7 +44,16 @@ export const StageDecisionSignOff: React.FC = () => {
 
   const handleDecision = async (action: 'approve' | 'return' | 'reject') => {
     if (!proposal) return;
+    if ((action === 'return' || action === 'reject') && (!remarks || remarks.trim().length < 5)) {
+      setStatusMessage({
+        type: 'error',
+        text: `Official feedback comments are strictly required when ${action === 'return' ? 'returning' : 'rejecting'} a proposal.`,
+      });
+      return;
+    }
+
     setSubmitting(true);
+    setStatusMessage(null);
     try {
       if (action === 'approve') {
         await dataService.approveAuthorityStage(proposal.id, remarks);
@@ -264,6 +278,53 @@ export const StageDecisionSignOff: React.FC = () => {
                   </div>
                 ))}
               </div>
+            </section>
+
+            {/* Revision Snapshots & Prior Reviewer Feedback */}
+            <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md shadow-sm">
+              <div className="flex items-center justify-between">
+                <h2 className="font-headline text-headline-sm text-light-on-surface m-0 font-semibold">
+                  Revision History &amp; Prior Reviewer Feedback
+                </h2>
+                <span className="font-mono text-mono-xs font-semibold text-light-primary bg-light-primary-container/20 px-sm py-xs rounded-full">
+                  Current Rev #{proposal.current_revision || 1}
+                </span>
+              </div>
+
+              {proposal.coordinator_endorsement?.comment && (
+                <div className="p-md rounded bg-info-container/30 border border-info-container/40 text-on-info-container text-body-sm flex flex-col gap-xs">
+                  <span className="font-label text-label-xs uppercase font-bold text-light-primary">
+                    Lecturer Coordinator Endorsement Remarks ({proposal.coordinator_endorsement.name})
+                  </span>
+                  <p className="m-0 italic">&quot;{proposal.coordinator_endorsement.comment}&quot;</p>
+                </div>
+              )}
+
+              {revisions.length > 0 ? (
+                <div className="flex flex-col gap-sm">
+                  {revisions.map((rev) => (
+                    <div
+                      key={rev.id}
+                      className="p-md rounded border border-light-outline-variant bg-light-surface-container-low/30 flex flex-col gap-xs text-body-sm"
+                    >
+                      <div className="flex items-center justify-between text-label-xs text-light-on-surface-variant">
+                        <span className="font-mono font-bold text-light-primary">Revision #{rev.revision_number}</span>
+                        <span>{rev.submitted_at}</span>
+                      </div>
+                      <div className="font-medium text-light-on-surface">{rev.title} · Budget: LKR {rev.budget.toLocaleString()} · Venue: {rev.venue}</div>
+                      {rev.reviewer_comment && (
+                        <div className="text-light-on-surface-variant italic bg-light-surface-container-lowest p-xs rounded border border-light-outline-variant/60">
+                          Prior note: {rev.reviewer_comment}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="font-body text-body-sm text-light-on-surface-variant m-0">
+                  Initial revision submitted directly from organizing club committee.
+                </p>
+              )}
             </section>
 
             <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md shadow-sm">

@@ -2,12 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { AdminLayout } from '../../components/AdminLayout';
 import { RoleAssignment } from '../../types';
 import { dataService } from '../../services/dataService';
+import { ConfirmModal } from '../../components/ConfirmModal';
 
 export const RolesPermissions: React.FC = () => {
   const [assignments, setAssignments] = useState<RoleAssignment[]>([]);
   const [loading, setLoading] = useState(true);
   const [showGrantModal, setShowGrantModal] = useState(false);
   const [editingRole, setEditingRole] = useState<RoleAssignment | null>(null);
+  const [revokeTargetId, setRevokeTargetId] = useState<string | null>(null);
 
   const [name, setName] = useState('');
   const [identifier, setIdentifier] = useState('');
@@ -56,9 +58,14 @@ export const RolesPermissions: React.FC = () => {
     await loadRoles();
   };
 
-  const handleRevoke = async (id: string) => {
-    if (!window.confirm('Revoke this role assignment?')) return;
-    await dataService.revokeRole(id);
+  const handleRevoke = (id: string) => {
+    setRevokeTargetId(id);
+  };
+
+  const handleConfirmRevoke = async () => {
+    if (!revokeTargetId) return;
+    await dataService.revokeRole(revokeTargetId);
+    setRevokeTargetId(null);
     await loadRoles();
   };
 
@@ -239,6 +246,16 @@ export const RolesPermissions: React.FC = () => {
           </div>
         )}
       </main>
+
+      <ConfirmModal
+        isOpen={!!revokeTargetId}
+        title="Revoke Role Assignment"
+        message="Are you sure you want to revoke this administrative/officer role assignment? The user will immediately lose scoped access."
+        confirmLabel="Yes, Revoke Role"
+        isDanger={true}
+        onConfirm={handleConfirmRevoke}
+        onCancel={() => setRevokeTargetId(null)}
+      />
     </AdminLayout>
   );
 };

@@ -26,6 +26,7 @@ import { MyMemberships } from './pages/MyMemberships';
 import { MyBadges } from './pages/MyBadges';
 import { Notifications } from './pages/Notifications';
 import { MyProfile } from './pages/MyProfile';
+import { NotFound } from './pages/NotFound';
 
 // Organizer Pages
 import { OrganizerDashboard } from './pages/organizer/OrganizerDashboard';
@@ -510,8 +511,8 @@ export function App() {
               }
             />
 
-            {/* Fallback Catch-All */}
-            <Route path="*" element={<LandingRedirect />} />
+            {/* Fallback Catch-All (404 Page) */}
+            <Route path="*" element={<NotFound />} />
           </Routes>
         </Router>
         </AuthProvider>

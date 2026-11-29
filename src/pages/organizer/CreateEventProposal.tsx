@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { OrganizerLayout } from '../../components/OrganizerLayout';
-import { ProposalItem } from '../../types';
+import { ProposalItem, EventItem } from '../../types';
 import { dataService } from '../../services/dataService';
 import { getEventCoverImage } from '../../utils/eventImages';
 
@@ -12,9 +12,11 @@ export const CreateEventProposal: React.FC = () => {
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<'Technical' | 'Sports' | 'Cultural' | 'Academic' | 'Community Service'>('Technical');
   const [clubId, setClubId] = useState('club-cs');
-  const [eventDate, setEventDate] = useState('15 Dec 2026');
+  const todayStr = new Date().toISOString().split('T')[0];
+  const [eventDate, setEventDate] = useState('2026-12-15');
   const [time, setTime] = useState('09:00 AM');
   const [venue, setVenue] = useState('Main Auditorium');
+  const [existingEvents, setExistingEvents] = useState<EventItem[]>([]);
   const [capacity, setCapacity] = useState('150');
   const [fee, setFee] = useState('0');
   const [budget, setBudget] = useState('85000');
@@ -49,7 +51,17 @@ export const CreateEventProposal: React.FC = () => {
         setClubs(loaded.map((c) => ({ id: c.id, name: c.name })));
       }
     });
+    dataService.getEvents().then((evs) => {
+      setExistingEvents(evs);
+    });
   }, []);
+
+  const venueConflict = existingEvents.find(
+    (ev) =>
+      ev.status !== 'cancelled' &&
+      ev.venue.trim().toLowerCase() === venue.trim().toLowerCase() &&
+      ev.start_date === eventDate
+  );
 
   const selectedClub = clubs.find((c) => c.id === clubId)?.name || 'Computer Society (CS)';
   const fallbackPreviewImg = getEventCoverImage({ category });
@@ -245,8 +257,9 @@ export const CreateEventProposal: React.FC = () => {
                 <label className="flex flex-col gap-xs">
                   <span className="font-label text-label-md text-light-on-surface font-semibold">Proposed Date</span>
                   <input
-                    type="text"
+                    type="date"
                     required
+                    min={todayStr}
                     value={eventDate}
                     onChange={(e) => setEventDate(e.target.value)}
                     className="px-md py-sm rounded border border-light-outline bg-light-surface-container-lowest text-light-on-surface font-body text-body-md"
@@ -260,20 +273,40 @@ export const CreateEventProposal: React.FC = () => {
                     required
                     value={time}
                     onChange={(e) => setTime(e.target.value)}
+                    placeholder="e.g., 09:00 AM – 05:00 PM"
                     className="px-md py-sm rounded border border-light-outline bg-light-surface-container-lowest text-light-on-surface font-body text-body-md"
                   />
                 </label>
 
-                <label className="flex flex-col gap-xs md:col-span-2">
-                  <span className="font-label text-label-md text-light-on-surface font-semibold">Campus Venue</span>
-                  <input
-                    type="text"
-                    required
-                    value={venue}
-                    onChange={(e) => setVenue(e.target.value)}
-                    className="px-md py-sm rounded border border-light-outline bg-light-surface-container-lowest text-light-on-surface font-body text-body-md"
-                  />
-                </label>
+                <div className="flex flex-col gap-xs md:col-span-2">
+                  <label className="flex flex-col gap-xs">
+                    <span className="font-label text-label-md text-light-on-surface font-semibold">Campus Venue</span>
+                    <input
+                      type="text"
+                      required
+                      value={venue}
+                      onChange={(e) => setVenue(e.target.value)}
+                      placeholder="e.g., Main Auditorium, Indoor Gymnasium, Block B Lab"
+                      className="px-md py-sm rounded border border-light-outline bg-light-surface-container-lowest text-light-on-surface font-body text-body-md"
+                    />
+                  </label>
+
+                  {/* Real-Time Venue Conflict Indicator */}
+                  {venueConflict ? (
+                    <div className="p-sm rounded bg-light-error-container/80 text-light-on-error-container text-label-sm flex items-center gap-xs">
+                      <span className="material-symbols-outlined text-[18px]">warning</span>
+                      <span>
+                        <strong>Scheduling Conflict:</strong> &quot;{venueConflict.venue}&quot; is already reserved for{' '}
+                        <strong>{venueConflict.title}</strong> on {eventDate}. Please verify time slots with Facilities.
+                      </span>
+                    </div>
+                  ) : venue.trim() && eventDate ? (
+                    <div className="text-label-sm text-success flex items-center gap-xs pt-0.5">
+                      <span className="material-symbols-outlined text-[16px]">check_circle</span>
+                      <span>Venue appears clear of overlapping reservations on this date.</span>
+                    </div>
+                  ) : null}
+                </div>
 
                 <label className="flex flex-col gap-xs md:col-span-2">
                   <span className="font-label text-label-md text-light-on-surface font-semibold">Description &amp; Objectives</span>
