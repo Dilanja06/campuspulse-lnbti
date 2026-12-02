@@ -1,40 +1,50 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { dataService } from '../../services/dataService';
+import { useAuth } from '../../context/AuthContext';
 import { ProposalItem, ProposalDocument, ProposalRevision } from '../../types';
 import { DocumentViewerModal } from '../../components/DocumentViewerModal';
 import { getProposalDocuments } from '../../utils/documentUtils';
+import { unanimityProgress } from '../../utils/governance';
 
 export const StageDecisionSignOff: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   const [proposal, setProposal] = useState<ProposalItem | null>(null);
   const [loading, setLoading] = useState(true);
-  const [remarks, setRemarks] = useState(
-    'Approved subject to university medical unit standby confirmation 48 hours prior to the event.'
-  );
+  const [remarks, setRemarks] = useState('');
+  const [seat, setSeat] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [activeDocument, setActiveDocument] = useState<ProposalDocument | null>(null);
   const [revisions, setRevisions] = useState<ProposalRevision[]>([]);
 
+  const refreshProposal = async (pid: string) => {
+    const all = await dataService.getProposals();
+    const found = all.find((p) => p.id === pid || p.code === pid) || null;
+    setProposal(found);
+    if (found) {
+      const revs = await dataService.getProposalRevisions(found.id);
+      setRevisions(revs);
+    }
+  };
+
   useEffect(() => {
     const fetchProposal = async () => {
       try {
-        const all = await dataService.getProposals();
-        // If an id is provided in URL, search by id or code; if not, default to the first pending proposal or PROP-1084
-        let found = id ? all.find((p) => p.id === id || p.code === id) : null;
-        if (!found) {
-          found = all.find((p) => p.code === 'PROP-1084' || p.stage === 3) || all[0];
-        }
-        setProposal(found || null);
-        if (found) {
-          const revs = await dataService.getProposalRevisions(found.id);
-          setRevisions(revs);
+        const targetId = id || '';
+        if (!targetId) {
+          const all = await dataService.getProposals();
+          const found = all.find((p) => p.code === 'PROP-1084' || p.stage === 3) || all[0];
+          setProposal(found || null);
+          if (found) setRevisions(await dataService.getProposalRevisions(found.id));
+        } else {
+          await refreshProposal(targetId);
         }
       } catch (err) {
-        console.error('Failed to load proposal for authority sign-off:', err);
+        console.error('Failed to load proposal for sign-off:', err);
       } finally {
         setLoading(false);
       }
@@ -51,26 +61,66 @@ export const StageDecisionSignOff: React.FC = () => {
       });
       return;
     }
+    if (action === 'approve' && (!seat || !assignedSeats.some((a) => a.toLowerCase() === seat.toLowerCase()))) {
+      setStatusMessage({
+        type: 'error',
+        text: 'Select the authority seat you are signing for. Only seats the coordinator routed to this proposal can approve it.',
+      });
+      return;
+    }
 
     setSubmitting(true);
     setStatusMessage(null);
     try {
+      const actor = { name: user?.name || 'Authority', role: 'authority' as const, department: user?.department };
       if (action === 'approve') {
-        await dataService.approveAuthorityStage(proposal.id, remarks);
+        const res = await dataService.approveAuthorityStage(proposal.id, remarks, seat, actor);
+        if (!res.success) {
+          setStatusMessage({ type: 'error', text: res.error || 'Approval blocked by workflow rules.' });
+          setSubmitting(false);
+          return;
+        }
+        // Refresh so the unanimity panel reflects the recorded seat immediately.
+        await refreshProposal(proposal.id);
+        const stillPending = res.complete
+          ? []
+          : (proposal.authority_assignments || proposal.authorities || []).filter(
+              (a) =>
+                !(proposal.authority_decisions || []).some(
+                  (d) =>
+                    d.revision_number === (proposal.current_revision || 1) &&
+                    d.decision === 'Approved' &&
+                    d.authority.toLowerCase() === a.toLowerCase()
+                ) && a.toLowerCase() !== seat.toLowerCase()
+            );
+        setStatusMessage({
+          type: 'success',
+          text: res.complete
+            ? `Unanimous ${res.required}/${res.required} — proposal ${proposal.code} approved. The club may now publish.`
+            : `Seat recorded (${res.approved}/${res.required}). Still pending: ${stillPending.join(', ') || '—'}.`,
+        });
       } else if (action === 'return') {
-        await dataService.returnAuthorityStage(proposal.id, remarks);
+        const ok = await dataService.returnAuthorityStage(proposal.id, remarks, seat || assignedSeats[0], actor);
+        if (!ok) {
+          setStatusMessage({ type: 'error', text: 'Return blocked by workflow rules.' });
+          setSubmitting(false);
+          return;
+        }
+        await refreshProposal(proposal.id);
+        setStatusMessage({ type: 'success', text: `Proposal ${proposal.code} returned for revision.` });
       } else {
-        await dataService.rejectAuthorityStage(proposal.id, remarks);
+        const ok = await dataService.rejectAuthorityStage(proposal.id, remarks, seat || assignedSeats[0], actor);
+        if (!ok) {
+          setStatusMessage({ type: 'error', text: 'Rejection blocked by workflow rules.' });
+          setSubmitting(false);
+          return;
+        }
+        await refreshProposal(proposal.id);
+        setStatusMessage({ type: 'success', text: `Proposal ${proposal.code} rejected.` });
       }
-      setStatusMessage({
-        type: 'success',
-        text: `Proposal ${proposal.code} successfully ${
-          action === 'approve' ? 'approved' : action === 'return' ? 'returned for revision' : 'rejected'
-        }.`,
-      });
       setTimeout(() => {
         navigate('/authority/history');
-      }, 1000);
+      }, 1400);
     } catch (err) {
       console.error(`Failed to execute ${action} decision:`, err);
       setStatusMessage({ type: 'error', text: 'An error occurred while saving executive decision.' });
@@ -100,6 +150,19 @@ export const StageDecisionSignOff: React.FC = () => {
     );
   }
 
+  // C2 — unanimity state for the CURRENT revision only.
+  const assignedSeats = proposal.authority_assignments || proposal.authorities || [];
+  const progress = unanimityProgress(proposal);
+  const decidedSeats = new Set(
+    (proposal.authority_decisions || [])
+      .filter((d) => d.revision_number === (proposal.current_revision || 1))
+      .map((d) => d.authority.toLowerCase())
+  );
+  const myDept = (user?.department || '').toLowerCase();
+  const seatMatchesMe = (s: string) =>
+    !myDept || s.toLowerCase().includes(myDept) || myDept.includes(s.toLowerCase());
+  const canDecide = assignedSeats.length === 0 || assignedSeats.some(seatMatchesMe);
+
   return (
     <div className="flex-1 flex flex-col">
       {/* Focused Task Flow Header */}
@@ -116,7 +179,7 @@ export const StageDecisionSignOff: React.FC = () => {
           </Link>
           <span className="text-light-outline-variant" aria-hidden="true">|</span>
           <span className="font-title text-title-md text-light-on-surface">
-            Stage 3: Dean of Student Affairs
+            Gate 2 · Higher Authority Sign-Off · Rev #{proposal.current_revision || 1}
           </span>
         </div>
 
@@ -126,6 +189,15 @@ export const StageDecisionSignOff: React.FC = () => {
       </header>
 
       <main className="flex-1 p-xl max-w-[1160px] w-full mx-auto flex flex-col gap-xl">
+        {assignedSeats.length > 0 && !assignedSeats.some(seatMatchesMe) && (
+          <div className="p-md rounded border flex items-center gap-sm bg-warning-container/40 border-warning text-on-warning-container">
+            <span className="material-symbols-outlined text-[20px]">visibility</span>
+            <span className="font-body text-body-md">
+              Viewing only: none of the assigned seats ({assignedSeats.join(', ')}) matches your office
+              {user?.department ? ` (${user.department})` : ''}. Decisions on unassigned seats are blocked.
+            </span>
+          </div>
+        )}
         {statusMessage && (
           <div
             className={`p-md rounded border flex items-center gap-sm ${
@@ -322,7 +394,7 @@ export const StageDecisionSignOff: React.FC = () => {
                 </div>
               ) : (
                 <p className="font-body text-body-sm text-light-on-surface-variant m-0">
-                  Initial revision submitted directly from organizing club committee.
+                  Initial revision submitted directly by a club officer.
                 </p>
               )}
             </section>
@@ -334,28 +406,33 @@ export const StageDecisionSignOff: React.FC = () => {
               <ul className="divide-y divide-light-outline-variant">
                 <li className="py-sm flex items-center justify-between gap-md">
                   <span className="font-body text-body-md text-light-on-surface">
-                    1. {proposal.club_name} Committee (5 of 5)
+                    1. {proposal.club_name} officer submission
                   </span>
                   <span className="font-label text-label-sm text-on-success-container bg-success-container px-sm py-xs rounded-full whitespace-nowrap">
-                    Approved · 01 Nov
+                    Submitted
                   </span>
                 </li>
                 <li className="py-sm flex items-center justify-between gap-md">
                   <span className="font-body text-body-md text-light-on-surface">
-                    2. {proposal.coordinator_endorsement?.name || proposal.coordinator_endorsement?.by || 'Dr. Kavinda Silva'} (Coordinator)
+                    2. {proposal.coordinator_endorsement?.name || proposal.coordinator_endorsement?.by || 'Lecturer Coordinator'} (Coordinator)
                   </span>
                   <span className="font-label text-label-sm text-on-success-container bg-success-container px-sm py-xs rounded-full whitespace-nowrap">
-                    Endorsed · {proposal.coordinator_endorsement?.date || '03 Nov'}
+                    Endorsed · {proposal.coordinator_endorsement?.date || proposal.submitted_at}
                   </span>
                 </li>
-                <li className="py-sm flex items-center justify-between gap-md">
-                  <span className="font-title text-title-md text-light-primary font-semibold">
-                    3. Dean of Student Affairs
-                  </span>
-                  <span className="font-label text-label-sm text-on-info-container bg-info-container px-sm py-xs rounded-full whitespace-nowrap">
-                    Current Stage
-                  </span>
-                </li>
+                {assignedSeats.map((a) => {
+                  const done = decidedSeats.has(a.toLowerCase());
+                  return (
+                    <li key={a} className="py-sm flex items-center justify-between gap-md">
+                      <span className={`font-body text-body-md ${done ? 'text-light-on-surface' : 'text-light-primary font-semibold'}`}>
+                        3. {a}
+                      </span>
+                      <span className={`font-label text-label-sm px-sm py-xs rounded-full whitespace-nowrap ${done ? 'text-on-success-container bg-success-container' : 'text-on-info-container bg-info-container'}`}>
+                        {done ? 'Approved' : 'Awaiting decision'}
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           </div>
@@ -366,6 +443,32 @@ export const StageDecisionSignOff: React.FC = () => {
               Executive Decision
             </h2>
 
+            {/* C2 unanimity progress on the current revision */}
+            <div className="p-md rounded bg-info-container/30 border border-info-container/40 flex flex-col gap-xs">
+              <span className="font-label text-label-sm font-bold text-light-primary uppercase">
+                Unanimity {progress.approved}/{progress.required} · Rev #{proposal.current_revision || 1}
+              </span>
+              <ul className="list-none p-0 m-0 flex flex-col gap-xs">
+                {assignedSeats.map((a) => {
+                  const done = decidedSeats.has(a.toLowerCase());
+                  return (
+                    <li key={a} className="flex items-center gap-xs font-body text-body-sm text-on-info-container">
+                      <span className="material-symbols-outlined text-[16px]">
+                        {done ? 'check_circle' : 'radio_button_unchecked'}
+                      </span>
+                      <span>{a}{done ? ' — approved' : ''}</span>
+                    </li>
+                  );
+                })}
+                {assignedSeats.length === 0 && (
+                  <li className="font-body text-body-sm">No authority seats were assigned to this proposal.</li>
+                )}
+              </ul>
+              <span className="font-body text-body-xs text-light-on-surface-variant">
+                Your signature counts for exactly one seat. The proposal approves only when every seat above has approved this revision.
+              </span>
+            </div>
+
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -373,6 +476,29 @@ export const StageDecisionSignOff: React.FC = () => {
               }}
               className="flex flex-col gap-md"
             >
+              <div className="flex flex-col gap-xs">
+                <label
+                  htmlFor="authority-seat"
+                  className="font-label text-label-md text-light-on-surface font-medium"
+                >
+                  Authority Seat You Are Signing For
+                </label>
+                <select
+                  id="authority-seat"
+                  value={seat}
+                  onChange={(e) => setSeat(e.target.value)}
+                  className="w-full px-md py-sm rounded bg-light-surface-container-lowest border border-light-outline text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20"
+                  required
+                >
+                  <option value="">Select your seat…</option>
+                  {assignedSeats.map((a) => (
+                    <option key={a} value={a}>
+                      {a}{decidedSeats.has(a.toLowerCase()) ? ' (already approved)' : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <div className="flex flex-col gap-xs">
                 <label
                   htmlFor="authority-remarks"
@@ -394,15 +520,15 @@ export const StageDecisionSignOff: React.FC = () => {
               <div className="flex flex-col gap-sm pt-sm">
                 <button
                   type="submit"
-                  disabled={submitting}
+                  disabled={submitting || !canDecide || proposal.status !== 'Higher Authority'}
                   className="w-full py-sm px-md rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change font-label text-label-lg font-semibold disabled:opacity-50"
                 >
-                  {submitting ? 'Recording Decision...' : 'Approve Assigned Stage'}
+                  {submitting ? 'Recording Decision...' : 'Approve Assigned Seat'}
                 </button>
                 <div className="grid grid-cols-2 gap-sm">
                   <button
                     type="button"
-                    disabled={submitting}
+                    disabled={submitting || !canDecide}
                     onClick={() => handleDecision('return')}
                     className="py-sm px-md rounded bg-warning-container text-on-warning-container hover:opacity-90 transition-colors duration-state-change font-label text-label-md font-medium disabled:opacity-50"
                   >
@@ -410,7 +536,7 @@ export const StageDecisionSignOff: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    disabled={submitting}
+                    disabled={submitting || !canDecide}
                     onClick={() => handleDecision('reject')}
                     className="py-sm px-md rounded bg-light-surface-container-lowest text-light-error border border-light-outline-variant hover:bg-light-error-container transition-colors duration-state-change font-label text-label-md font-medium disabled:opacity-50"
                   >

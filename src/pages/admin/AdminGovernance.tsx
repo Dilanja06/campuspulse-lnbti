@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AdminLayout } from '../../components/AdminLayout';
+import { ConfirmModal } from '../../components/ConfirmModal';
 import {
   StudentRosterEntry,
   ClubPostItem,
@@ -24,6 +25,8 @@ export const AdminGovernance: React.FC = () => {
   const [tickets, setTickets] = useState<SupportRequestItem[]>([]);
   const [csvText, setCsvText] = useState('UG/2026/ENG/0310,Dinithi Wijesinghe,dinithi.w@university.edu,Faculty of Engineering');
   const [feedback, setFeedback] = useState('');
+  const [badgeToRevoke, setBadgeToRevoke] = useState<BadgeItem | null>(null);
+  const [ticketToResolve, setTicketToResolve] = useState<SupportRequestItem | null>(null);
 
   const loadAll = async () => {
     const [r, p, b, c, t] = await Promise.all([
@@ -76,11 +79,15 @@ export const AdminGovernance: React.FC = () => {
     await loadAll();
   };
 
-  const handleRevokeBadge = async (badge: BadgeItem) => {
-    const reason = window.prompt(`Enter audit reason to revoke ${badge.code} (${badge.name}):`, 'Attendance mismatch identified');
-    if (!reason) return;
-    await dataService.revokeBadge(badge.id, reason);
-    setFeedback(`Credential ${badge.code} revoked.`);
+  const handleRevokeBadge = (badge: BadgeItem) => {
+    setBadgeToRevoke(badge);
+  };
+
+  const confirmRevokeBadge = async (reason?: string) => {
+    if (!badgeToRevoke || !reason) return;
+    await dataService.revokeBadge(badgeToRevoke.id, reason);
+    setFeedback(`Credential ${badgeToRevoke.code} revoked.`);
+    setBadgeToRevoke(null);
     await loadAll();
   };
 
@@ -90,11 +97,15 @@ export const AdminGovernance: React.FC = () => {
     setFeedback('System policy timeouts and token parameters saved across platform.');
   };
 
-  const handleResolveTicket = async (ticket: SupportRequestItem) => {
-    const reply = window.prompt(`Resolution reply for ${ticket.user_email}:`, 'Resolved by Central Admin team.');
-    if (!reply) return;
-    await dataService.resolveSupportRequest(ticket.id, reply);
-    setFeedback(`Support request ${ticket.id} marked Resolved.`);
+  const handleResolveTicket = (ticket: SupportRequestItem) => {
+    setTicketToResolve(ticket);
+  };
+
+  const confirmResolveTicket = async (reply?: string) => {
+    if (!ticketToResolve || !reply) return;
+    await dataService.resolveSupportRequest(ticketToResolve.id, reply);
+    setFeedback(`Support request ${ticketToResolve.id} marked Resolved.`);
+    setTicketToResolve(null);
     await loadAll();
   };
 
@@ -380,6 +391,41 @@ export const AdminGovernance: React.FC = () => {
           </section>
         )}
       </main>
+
+      <ConfirmModal
+        isOpen={Boolean(badgeToRevoke)}
+        title="Revoke Issued Credential"
+        message={
+          badgeToRevoke
+            ? `Revoke badge ${badgeToRevoke.code} (${badgeToRevoke.name})? This action is recorded in the institutional audit log.`
+            : ''
+        }
+        confirmLabel="Revoke Badge"
+        isDanger
+        inputLabel="Audit Reason"
+        inputPlaceholder="Enter audit reason for revocation..."
+        inputDefaultValue="Attendance mismatch identified"
+        inputRequired
+        onConfirm={confirmRevokeBadge}
+        onCancel={() => setBadgeToRevoke(null)}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(ticketToResolve)}
+        title="Resolve Support Request"
+        message={
+          ticketToResolve
+            ? `Send a resolution response to ${ticketToResolve.user_email} and mark request ${ticketToResolve.id} as Resolved.`
+            : ''
+        }
+        confirmLabel="Mark Resolved"
+        inputLabel="Resolution Reply"
+        inputPlaceholder="Enter resolution message for the student..."
+        inputDefaultValue="Resolved by Central Admin team."
+        inputRequired
+        onConfirm={confirmResolveTicket}
+        onCancel={() => setTicketToResolve(null)}
+      />
     </AdminLayout>
   );
 };

@@ -1,72 +1,145 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth, getRoleHomeRoute } from './context/AuthContext';
 import { DatabaseStatusProvider } from './context/DatabaseStatusContext';
 import { ThemeProvider } from './context/ThemeContext';
+import { TopBarTimelineProvider } from './context/TopBarTimelineContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
-// Auth Pages
+// Eager entry auth page for instant initial paint
 import { Login } from './pages/Login';
-import { SignUp } from './pages/SignUp';
-import { AccountVerification } from './pages/AccountVerification';
 
-// Student Pages
-import { Home } from './pages/Home';
-import { EventExplorer } from './pages/EventExplorer';
-import { EventDetails } from './pages/EventDetails';
-import { Register } from './pages/Register';
-import { EventCalendar } from './pages/EventCalendar';
-import { MyRegistrations } from './pages/MyRegistrations';
-import { PaymentAndReceipt } from './pages/PaymentAndReceipt';
-import { MyQR } from './pages/MyQR';
-import { RefundStatus } from './pages/RefundStatus';
-import { ClubsDirectory } from './pages/ClubsDirectory';
-import { ClubProfile } from './pages/ClubProfile';
-import { MyMemberships } from './pages/MyMemberships';
-import { MyBadges } from './pages/MyBadges';
-import { Notifications } from './pages/Notifications';
-import { MyProfile } from './pages/MyProfile';
-import { NotFound } from './pages/NotFound';
+// Lazy-loaded Auth & Fallback Pages
+const SignUp = lazy(() => import('./pages/SignUp').then((m) => ({ default: m.SignUp })));
+const AccountVerification = lazy(() =>
+  import('./pages/AccountVerification').then((m) => ({ default: m.AccountVerification }))
+);
+const NotFound = lazy(() => import('./pages/NotFound').then((m) => ({ default: m.NotFound })));
 
-// Organizer Pages
-import { OrganizerDashboard } from './pages/organizer/OrganizerDashboard';
-import { ProposalsAndApprovals } from './pages/organizer/ProposalsAndApprovals';
-import { CreateEventProposal } from './pages/organizer/CreateEventProposal';
-import { ProposalDetails } from './pages/organizer/ProposalDetails';
-import { ManageEvents } from './pages/organizer/ManageEvents';
-import { EventCancellation } from './pages/organizer/EventCancellation';
-import { EventRegistrations } from './pages/organizer/EventRegistrations';
-import { AttendanceScanner } from './pages/organizer/AttendanceScanner';
-import { OrganizerRefunds } from './pages/organizer/OrganizerRefunds';
-import { ClubMembers } from './pages/organizer/ClubMembers';
+// Lazy-loaded Student Pages
+const Home = lazy(() => import('./pages/Home').then((m) => ({ default: m.Home })));
+const EventExplorer = lazy(() => import('./pages/EventExplorer').then((m) => ({ default: m.EventExplorer })));
+const EventDetails = lazy(() => import('./pages/EventDetails').then((m) => ({ default: m.EventDetails })));
+const Register = lazy(() => import('./pages/Register').then((m) => ({ default: m.Register })));
+const EventCalendar = lazy(() => import('./pages/EventCalendar').then((m) => ({ default: m.EventCalendar })));
+const MyRegistrations = lazy(() =>
+  import('./pages/MyRegistrations').then((m) => ({ default: m.MyRegistrations }))
+);
+const PaymentAndReceipt = lazy(() =>
+  import('./pages/PaymentAndReceipt').then((m) => ({ default: m.PaymentAndReceipt }))
+);
+const MyQR = lazy(() => import('./pages/MyQR').then((m) => ({ default: m.MyQR })));
+const RefundStatus = lazy(() => import('./pages/RefundStatus').then((m) => ({ default: m.RefundStatus })));
+const ClubsDirectory = lazy(() => import('./pages/ClubsDirectory').then((m) => ({ default: m.ClubsDirectory })));
+const ClubProfile = lazy(() => import('./pages/ClubProfile').then((m) => ({ default: m.ClubProfile })));
+const MyMemberships = lazy(() => import('./pages/MyMemberships').then((m) => ({ default: m.MyMemberships })));
+const MyBadges = lazy(() => import('./pages/MyBadges').then((m) => ({ default: m.MyBadges })));
+const Notifications = lazy(() => import('./pages/Notifications').then((m) => ({ default: m.Notifications })));
+const MyProfile = lazy(() => import('./pages/MyProfile').then((m) => ({ default: m.MyProfile })));
 
-// Committee Pages
-import { CommitteeDashboard } from './pages/committee/CommitteeDashboard';
-import { AssignedCommitteeActions } from './pages/committee/AssignedCommitteeActions';
-import { CommitteeActionDetail } from './pages/committee/CommitteeActionDetail';
+// Lazy-loaded Organizer Pages
+const OrganizerDashboard = lazy(() =>
+  import('./pages/organizer/OrganizerDashboard').then((m) => ({ default: m.OrganizerDashboard }))
+);
+const ProposalsAndApprovals = lazy(() =>
+  import('./pages/organizer/ProposalsAndApprovals').then((m) => ({ default: m.ProposalsAndApprovals }))
+);
+const CreateEventProposal = lazy(() =>
+  import('./pages/organizer/CreateEventProposal').then((m) => ({ default: m.CreateEventProposal }))
+);
+const ProposalDetails = lazy(() =>
+  import('./pages/organizer/ProposalDetails').then((m) => ({ default: m.ProposalDetails }))
+);
+const ManageEvents = lazy(() =>
+  import('./pages/organizer/ManageEvents').then((m) => ({ default: m.ManageEvents }))
+);
+const EventCancellation = lazy(() =>
+  import('./pages/organizer/EventCancellation').then((m) => ({ default: m.EventCancellation }))
+);
+const EventRegistrations = lazy(() =>
+  import('./pages/organizer/EventRegistrations').then((m) => ({ default: m.EventRegistrations }))
+);
+const AttendanceScanner = lazy(() =>
+  import('./pages/organizer/AttendanceScanner').then((m) => ({ default: m.AttendanceScanner }))
+);
+const OrganizerRefunds = lazy(() =>
+  import('./pages/organizer/OrganizerRefunds').then((m) => ({ default: m.OrganizerRefunds }))
+);
+const ClubMembers = lazy(() =>
+  import('./pages/organizer/ClubMembers').then((m) => ({ default: m.ClubMembers }))
+);
 
-// Coordinator Pages
-import { CoordinatorDashboard } from './pages/coordinator/CoordinatorDashboard';
-import { ProposalReviewQueue } from './pages/coordinator/ProposalReviewQueue';
-import { ProposalReviewRouting } from './pages/coordinator/ProposalReviewRouting';
-import { AssignedClubs } from './pages/coordinator/AssignedClubs';
+// Lazy-loaded Committee Pages
+const CommitteeDashboard = lazy(() =>
+  import('./pages/committee/CommitteeDashboard').then((m) => ({ default: m.CommitteeDashboard }))
+);
+const AssignedCommitteeActions = lazy(() =>
+  import('./pages/committee/AssignedCommitteeActions').then((m) => ({ default: m.AssignedCommitteeActions }))
+);
+const CommitteeActionDetail = lazy(() =>
+  import('./pages/committee/CommitteeActionDetail').then((m) => ({ default: m.CommitteeActionDetail }))
+);
 
-// Higher Authority Pages
-import { AuthorityDashboard } from './pages/authority/AuthorityDashboard';
-import { ApprovalStages } from './pages/authority/ApprovalStages';
-import { StageDecisionSignOff } from './pages/authority/StageDecisionSignOff';
-import { DecisionHistory } from './pages/authority/DecisionHistory';
+// Lazy-loaded Coordinator Pages
+const CoordinatorDashboard = lazy(() =>
+  import('./pages/coordinator/CoordinatorDashboard').then((m) => ({ default: m.CoordinatorDashboard }))
+);
+const ProposalReviewQueue = lazy(() =>
+  import('./pages/coordinator/ProposalReviewQueue').then((m) => ({ default: m.ProposalReviewQueue }))
+);
+const ProposalReviewRouting = lazy(() =>
+  import('./pages/coordinator/ProposalReviewRouting').then((m) => ({ default: m.ProposalReviewRouting }))
+);
+const AssignedClubs = lazy(() =>
+  import('./pages/coordinator/AssignedClubs').then((m) => ({ default: m.AssignedClubs }))
+);
 
-// External Verification Staff Pages
-import { VerificationQueue } from './pages/verification/VerificationQueue';
+// Lazy-loaded Higher Authority Pages
+const AuthorityDashboard = lazy(() =>
+  import('./pages/authority/AuthorityDashboard').then((m) => ({ default: m.AuthorityDashboard }))
+);
+const ApprovalStages = lazy(() =>
+  import('./pages/authority/ApprovalStages').then((m) => ({ default: m.ApprovalStages }))
+);
+const StageDecisionSignOff = lazy(() =>
+  import('./pages/authority/StageDecisionSignOff').then((m) => ({ default: m.StageDecisionSignOff }))
+);
+const DecisionHistory = lazy(() =>
+  import('./pages/authority/DecisionHistory').then((m) => ({ default: m.DecisionHistory }))
+);
 
-// Central Admin Pages
-import { AdminDashboard } from './pages/admin/AdminDashboard';
-import { OfficialRecords } from './pages/admin/OfficialRecords';
-import { RolesPermissions } from './pages/admin/RolesPermissions';
-import { MerchantsAndDevices } from './pages/admin/MerchantsAndDevices';
-import { AdminGovernance } from './pages/admin/AdminGovernance';
-import { SystemAudits } from './pages/admin/SystemAudits';
+// Lazy-loaded External Verification Staff Pages
+const VerificationQueue = lazy(() =>
+  import('./pages/verification/VerificationQueue').then((m) => ({ default: m.VerificationQueue }))
+);
+
+// Lazy-loaded Central Admin Pages
+const AdminDashboard = lazy(() =>
+  import('./pages/admin/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
+);
+const OfficialRecords = lazy(() =>
+  import('./pages/admin/OfficialRecords').then((m) => ({ default: m.OfficialRecords }))
+);
+const RolesPermissions = lazy(() =>
+  import('./pages/admin/RolesPermissions').then((m) => ({ default: m.RolesPermissions }))
+);
+const MerchantsAndDevices = lazy(() =>
+  import('./pages/admin/MerchantsAndDevices').then((m) => ({ default: m.MerchantsAndDevices }))
+);
+const AdminGovernance = lazy(() =>
+  import('./pages/admin/AdminGovernance').then((m) => ({ default: m.AdminGovernance }))
+);
+const SystemAudits = lazy(() =>
+  import('./pages/admin/SystemAudits').then((m) => ({ default: m.SystemAudits }))
+);
+
+const RouteLoadingFallback: React.FC = () => (
+  <div className="min-h-screen flex flex-col items-center justify-center gap-sm bg-light-surface text-light-on-surface-variant font-body">
+    <div className="w-8 h-8 rounded-full border-2 border-light-primary border-t-transparent animate-spin" />
+    <span className="font-label text-label-md">Loading workspace...</span>
+  </div>
+);
 
 const LandingRedirect: React.FC = () => {
   const { user, role, loading } = useAuth();
@@ -83,11 +156,14 @@ const LandingRedirect: React.FC = () => {
 
 export function App() {
   return (
-    <ThemeProvider>
-      <DatabaseStatusProvider>
-        <AuthProvider>
-        <Router>
-          <Routes>
+    <ErrorBoundary>
+      <ThemeProvider>
+        <DatabaseStatusProvider>
+          <AuthProvider>
+            <Router>
+              <TopBarTimelineProvider>
+                <Suspense fallback={<RouteLoadingFallback />}>
+                  <Routes>
             {/* Public / Auth Routes */}
             <Route path="/" element={<LandingRedirect />} />
             <Route path="/login" element={<Login />} />
@@ -513,11 +589,14 @@ export function App() {
 
             {/* Fallback Catch-All (404 Page) */}
             <Route path="*" element={<NotFound />} />
-          </Routes>
-        </Router>
-        </AuthProvider>
-      </DatabaseStatusProvider>
-    </ThemeProvider>
+                  </Routes>
+                </Suspense>
+              </TopBarTimelineProvider>
+            </Router>
+          </AuthProvider>
+        </DatabaseStatusProvider>
+      </ThemeProvider>
+    </ErrorBoundary>
   );
 }
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { CoordinatorLayout } from '../../components/CoordinatorLayout';
+import { useAuth } from '../../context/AuthContext';
 import { dataService } from '../../services/dataService';
 import { ProposalItem, ProposalDocument } from '../../types';
 import { getEventCoverImage } from '../../utils/eventImages';
@@ -10,6 +11,7 @@ import { getProposalDocuments } from '../../utils/documentUtils';
 export const ProposalReviewRouting: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   const [proposal, setProposal] = useState<ProposalItem | null>(null);
   const [loading, setLoading] = useState(true);
@@ -21,10 +23,10 @@ export const ProposalReviewRouting: React.FC = () => {
   const [externalApproval, setExternalApproval] = useState(true);
 
   // Comment
-  const [comment, setComment] = useState(
-    'Budget and external sponsorship MoU verified. Routing to Dean of Student Affairs and External Verification.'
-  );
+  const [comment, setComment] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [readOnly, setReadOnly] = useState(false);
   const [activeDocument, setActiveDocument] = useState<ProposalDocument | null>(null);
 
   useEffect(() => {
@@ -33,8 +35,20 @@ export const ProposalReviewRouting: React.FC = () => {
         const targetId = id || 'prop-1094';
         const data = await dataService.getProposalById(targetId);
         if (data) {
-          setProposal(data);
-          if (data.comment) setComment(data.comment);
+          // C1 — coordinator may only review assigned clubs' proposals.
+          const official = await dataService.getOfficialClubs();
+          const mine = official
+            .filter((c) => (c.coordinator || '').toLowerCase() === (user?.name || '').toLowerCase())
+            .map((c) => c.name);
+          if (mine.length > 0 && !mine.some((c) => c.toLowerCase() === (data.club_name || '').toLowerCase())) {
+            setFormError(
+              `${user?.name || 'Coordinator'} is not assigned to ${data.club_name}. This proposal belongs to another coordinator's queue — decisions are disabled.`
+            );
+            setReadOnly(true);
+            setProposal(data);
+          } else {
+            setProposal(data);
+          }
         } else {
           // Fallback to first pending proposal
           const all = await dataService.getProposals();
@@ -47,33 +61,74 @@ export const ProposalReviewRouting: React.FC = () => {
       }
     };
     fetchProposal();
-  }, [id]);
+  }, [id, user?.name]);
+
+  const toActor = () => ({
+    name: user?.name || 'Dr. Kavinda Silva',
+    role: 'coordinator' as const,
+    department: user?.department,
+  });
 
   const handleApproveAndRoute = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!proposal) return;
     setIsSubmitting(true);
+    setFormError('');
     const selectedAuthorities: string[] = [];
     if (deanStudentAffairs) selectedAuthorities.push('Dean of Student Affairs');
     if (facultyDean) selectedAuthorities.push('Faculty Dean');
     if (bursarFinance) selectedAuthorities.push('University Bursar / Finance Office');
     if (externalApproval) selectedAuthorities.push('External-Approval Verification Staff');
 
-    await dataService.endorseProposal(proposal.id, selectedAuthorities, comment);
+    if (selectedAuthorities.length === 0) {
+      setFormError('Select at least one Higher Authority — every selected seat must approve before publication.');
+      setIsSubmitting(false);
+      return;
+    }
+    if (comment.trim().length < 10) {
+      setFormError('Endorsement requires a note of at least 10 characters explaining what you verified.');
+      setIsSubmitting(false);
+      return;
+    }
+
+    const ok = await dataService.endorseProposal(proposal.id, selectedAuthorities, comment, user?.name || 'Dr. Kavinda Silva', toActor());
+    if (!ok) {
+      setFormError('Endorsement blocked: this proposal is no longer in Pending Review, or you are not its assigned coordinator.');
+      setIsSubmitting(false);
+      return;
+    }
     navigate('/coordinator/proposals');
   };
 
   const handleRequestRevision = async () => {
     if (!proposal) return;
+    if (comment.trim().length < 10) {
+      setFormError('Requesting revision requires a note of at least 10 characters so the club knows what to fix.');
+      return;
+    }
     setIsSubmitting(true);
-    await dataService.requestRevisionProposal(proposal.id, comment);
+    const ok = await dataService.requestRevisionProposal(proposal.id, comment, toActor());
+    if (!ok) {
+      setFormError('Revision request blocked by workflow rules.');
+      setIsSubmitting(false);
+      return;
+    }
     navigate('/coordinator/proposals');
   };
 
   const handleReject = async () => {
     if (!proposal) return;
+    if (comment.trim().length < 10) {
+      setFormError('Rejecting requires a note of at least 10 characters.');
+      return;
+    }
     setIsSubmitting(true);
-    await dataService.rejectProposal(proposal.id, comment);
+    const ok = await dataService.rejectProposal(proposal.id, comment, toActor());
+    if (!ok) {
+      setFormError('Rejection blocked by workflow rules.');
+      setIsSubmitting(false);
+      return;
+    }
     navigate('/coordinator/proposals');
   };
 
@@ -90,6 +145,16 @@ export const ProposalReviewRouting: React.FC = () => {
     '24-hour hardware prototyping challenge open to undergraduates across 4 partner universities, with external industry mentorship and prize pool sponsorship.';
 
   const documents = getProposalDocuments(proposal);
+
+  if (loading) {
+    return (
+      <CoordinatorLayout>
+        <div className="p-xl text-center font-body text-body-md text-light-on-surface-variant">
+          Loading proposal details...
+        </div>
+      </CoordinatorLayout>
+    );
+  }
 
   return (
     <CoordinatorLayout>
@@ -138,6 +203,10 @@ export const ProposalReviewRouting: React.FC = () => {
             <h1 className="font-headline text-headline-lg text-light-on-surface">
               {propTitle}
             </h1>
+            <p className="font-body text-body-sm text-light-on-surface-variant m-0">
+              Reviewing locked revision #{proposal?.current_revision || 1} — your endorsement binds to this exact version.
+              {proposal?.status !== 'Pending Review' && ' This proposal has moved on; decisions are disabled.'}
+            </p>
           </div>
         </div>
 
@@ -287,79 +356,31 @@ export const ProposalReviewRouting: React.FC = () => {
 
             <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md shadow-sm">
               <h2 className="font-headline text-headline-sm text-light-on-surface">
-                Committee Sign-offs (5 of 5)
+                Submitting Club
               </h2>
-              <ul className="divide-y divide-light-outline-variant list-none p-0 m-0">
-                <li className="py-sm flex items-center justify-between gap-md">
-                  <div className="flex flex-col">
-                    <span className="font-title text-title-md text-light-on-surface font-medium">
-                      Kavindu Senaratne
-                    </span>
-                    <span className="font-label text-label-sm text-light-on-surface-variant">
-                      President · Robotics Society
-                    </span>
-                  </div>
-                  <span className="font-label text-label-sm text-on-success-container bg-success-container px-sm py-xs rounded-full whitespace-nowrap">
-                    Approved · 08 Nov
-                  </span>
-                </li>
-
-                <li className="py-sm flex items-center justify-between gap-md">
-                  <div className="flex flex-col">
-                    <span className="font-title text-title-md text-light-on-surface font-medium">
-                      Nisal Fonseka
-                    </span>
-                    <span className="font-label text-label-sm text-light-on-surface-variant">
-                      Secretary
-                    </span>
-                  </div>
-                  <span className="font-label text-label-sm text-on-success-container bg-success-container px-sm py-xs rounded-full whitespace-nowrap">
-                    Approved · 08 Nov
-                  </span>
-                </li>
-
-                <li className="py-sm flex items-center justify-between gap-md">
-                  <div className="flex flex-col">
-                    <span className="font-title text-title-md text-light-on-surface font-medium">
-                      Dinithi Perera
-                    </span>
-                    <span className="font-label text-label-sm text-light-on-surface-variant">
-                      Treasurer
-                    </span>
-                  </div>
-                  <span className="font-label text-label-sm text-on-success-container bg-success-container px-sm py-xs rounded-full whitespace-nowrap">
-                    Approved · 07 Nov
-                  </span>
-                </li>
-
-                <li className="py-sm flex items-center justify-between gap-md">
-                  <div className="flex flex-col">
-                    <span className="font-title text-title-md text-light-on-surface font-medium">
-                      Heshan Alwis
-                    </span>
-                    <span className="font-label text-label-sm text-light-on-surface-variant">
-                      Technical Lead
-                    </span>
-                  </div>
-                  <span className="font-label text-label-sm text-on-success-container bg-success-container px-sm py-xs rounded-full whitespace-nowrap">
-                    Approved · 07 Nov
-                  </span>
-                </li>
-
-                <li className="py-sm flex items-center justify-between gap-md">
-                  <div className="flex flex-col">
-                    <span className="font-title text-title-md text-light-on-surface font-medium">
-                      Minoli Jayasuriya
-                    </span>
-                    <span className="font-label text-label-sm text-light-on-surface-variant">
-                      Vice President
-                    </span>
-                  </div>
-                  <span className="font-label text-label-sm text-on-success-container bg-success-container px-sm py-xs rounded-full whitespace-nowrap">
-                    Approved · 07 Nov
-                  </span>
-                </li>
-              </ul>
+              <p className="font-body text-body-md text-light-on-surface-variant m-0">
+                Submitted by an officer of {propClub}. Committee review is advisory —
+                submissions route directly to the Lecturer Coordinator with no committee gate.
+              </p>
+              {proposal?.committee_signoffs && proposal.committee_signoffs.length > 0 && (
+                <ul className="divide-y divide-light-outline-variant list-none p-0 m-0">
+                  {proposal.committee_signoffs.map((s, i) => (
+                    <li key={i} className="py-sm flex items-center justify-between gap-md">
+                      <div className="flex flex-col">
+                        <span className="font-title text-title-md text-light-on-surface font-medium">
+                          {s.name}
+                        </span>
+                        <span className="font-label text-label-sm text-light-on-surface-variant">
+                          {s.role}
+                        </span>
+                      </div>
+                      <span className="font-label text-label-sm text-on-success-container bg-success-container px-sm py-xs rounded-full whitespace-nowrap">
+                        {s.status}{s.date ? ` · ${s.date}` : ''}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </section>
           </div>
 
@@ -375,8 +396,14 @@ export const ProposalReviewRouting: React.FC = () => {
                   Select Higher Authorities for Approval
                 </span>
                 <p className="font-body text-body-md text-light-on-surface-variant">
-                  Choose the university authorities required to sign off after your endorsement.
+                  Every seat you select must approve this exact version — publication stays
+                  locked until the set is unanimous. Unchecked seats are not required.
                 </p>
+                {proposal && proposal.status !== 'Pending Review' && (
+                  <p className="font-body text-body-sm text-on-warning-container bg-warning-container px-sm py-xs rounded">
+                    This proposal is currently “{proposal.status}” — endorsement is only possible from Pending Review.
+                  </p>
+                )}
 
                 <div className="flex flex-col gap-sm pt-xs select-none">
                   <label className="flex items-center gap-sm cursor-pointer">
@@ -431,22 +458,28 @@ export const ProposalReviewRouting: React.FC = () => {
                   htmlFor="coordinator-comment"
                   className="font-label text-label-md text-light-on-surface font-semibold"
                 >
-                  Coordinator Comments / Instructions
+                  Coordinator Endorsement Note (required, min 10 characters)
                 </label>
                 <textarea
                   id="coordinator-comment"
                   rows={4}
                   value={comment}
                   onChange={(e) => setComment(e.target.value)}
-                  placeholder="Add endorsement notes or revision instructions for the club organizer..."
+                  placeholder="State what you verified (budget, venue, safety, documents) and any conditions for the authorities..."
                   className="w-full px-md py-sm rounded bg-light-surface-container-lowest border border-light-outline text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 outline-none resize-none"
                 />
               </div>
 
+              {formError && (
+                <p role="alert" className="font-body text-body-sm text-light-on-error-container bg-light-error-container px-sm py-xs rounded">
+                  {formError}
+                </p>
+              )}
+
               <div className="flex flex-col gap-sm pt-sm">
                 <button
                   type="submit"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || readOnly || proposal?.status !== 'Pending Review'}
                   className="w-full py-sm px-md rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change font-label text-label-lg cursor-pointer disabled:opacity-50"
                 >
                   Approve &amp; Route to Authorities
@@ -455,7 +488,7 @@ export const ProposalReviewRouting: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleRequestRevision}
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || readOnly}
                     className="py-sm px-md rounded bg-warning-container text-on-warning-container hover:opacity-90 transition-colors duration-state-change font-label text-label-md cursor-pointer"
                   >
                     Request Revision
@@ -463,7 +496,7 @@ export const ProposalReviewRouting: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleReject}
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || readOnly}
                     className="py-sm px-md rounded bg-light-surface-container-lowest text-light-error border border-light-outline-variant hover:bg-light-error-container transition-colors duration-state-change font-label text-label-md cursor-pointer"
                   >
                     Reject

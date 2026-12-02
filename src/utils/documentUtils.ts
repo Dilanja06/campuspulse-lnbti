@@ -1,8 +1,10 @@
-import { ProposalItem, ProposalDocument } from '../types';
-import { initialExternalVerifications } from '../data/mockData';
+import { ProposalItem, ProposalDocument, ExternalVerificationItem } from '../types';
 import { getEventFlyerImage } from './eventImages';
 
-export function getProposalDocuments(proposal: ProposalItem | null): ProposalDocument[] {
+export function getProposalDocuments(
+  proposal: ProposalItem | null,
+  verifications: ExternalVerificationItem[] = []
+): ProposalDocument[] {
   if (!proposal) return [];
 
   const list: ProposalDocument[] = [];
@@ -30,8 +32,8 @@ export function getProposalDocuments(proposal: ProposalItem | null): ProposalDoc
     });
   }
 
-  // 3. External Body Clearance Letters (if applicable)
-  const matchingVerifications = initialExternalVerifications.filter(
+  // 3. External Body Clearance Letters from Supabase external_verifications (when provided)
+  const matchingVerifications = verifications.filter(
     (v) => v.proposal_id === proposal.id || v.proposal_code === proposal.code
   );
 
@@ -53,7 +55,6 @@ export function getProposalDocuments(proposal: ProposalItem | null): ProposalDoc
     }
   });
 
-  // If proposal mentions external clearance but not in initialExternalVerifications, synthesize one
   if (
     proposal.external_approval &&
     proposal.external_approval.toLowerCase().includes('yes') &&

@@ -1,14 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { OrganizerLayout } from '../../components/OrganizerLayout';
+import { useAuth } from '../../context/AuthContext';
 import { ProposalItem, ProposalRevision, ProposalDocument } from '../../types';
 import { dataService } from '../../services/dataService';
 import { DocumentViewerModal } from '../../components/DocumentViewerModal';
 import { getProposalDocuments } from '../../utils/documentUtils';
+import { unanimityProgress } from '../../utils/governance';
 
 export const ProposalDetails: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   const [proposal, setProposal] = useState<ProposalItem | null>(null);
   const [revisions, setRevisions] = useState<ProposalRevision[]>([]);
@@ -88,17 +91,22 @@ export const ProposalDetails: React.FC = () => {
         comment: revisionNote || 'Officer revised details and resubmitted for review.',
         document_name: documentName || proposal.document_name,
         document_url: documentUrl || proposal.document_url,
+      }, {
+        name: user?.name || 'Organizer',
+        role: 'organizer',
+        club_id: user?.club_id,
+        club_name: user?.club_name,
       });
       if (res.success) {
         setEditMode(false);
         setRevisionNote('');
         setActionMsg({
           type: 'success',
-          text: `Revision #${res.proposal?.current_revision || 2} submitted and routed to Coordinator review.`,
+          text: `Revision #${res.proposal?.current_revision || 2} submitted and routed to Coordinator review. Prior approvals stay on the old revision only.`,
         });
         await loadProposalData();
       } else {
-        setActionMsg({ type: 'error', text: 'Could not save revision.' });
+        setActionMsg({ type: 'error', text: res.error || 'Could not save revision.' });
       }
     } finally {
       setSaving(false);
@@ -110,7 +118,12 @@ export const ProposalDetails: React.FC = () => {
     setPublishing(true);
     setActionMsg(null);
     try {
-      const res = await dataService.publishApprovedProposal(proposal.id);
+      const res = await dataService.publishApprovedProposal(proposal.id, {
+        name: user?.name || 'Organizer',
+        role: 'organizer',
+        club_id: user?.club_id,
+        club_name: user?.club_name,
+      });
       if (res.success && res.event) {
         setActionMsg({
           type: 'success',
@@ -151,7 +164,7 @@ export const ProposalDetails: React.FC = () => {
   }
 
   const canRevise = proposal.status === 'Revision Requested' || proposal.status === 'Draft';
-  const isApproved = proposal.status === 'Approved' || proposal.stage >= 4;
+  const isApproved = proposal.status === 'Approved' || proposal.status === 'Approved & Published';
   const isAlreadyPublished = proposal.status === 'Approved & Published';
 
   return (
@@ -179,7 +192,7 @@ export const ProposalDetails: React.FC = () => {
               {proposal.title}
             </h1>
             <p className="font-body text-body-md text-light-on-surface-variant">
-              {proposal.club_name} · {proposal.category} · Stage {proposal.stage}: {proposal.stage_label || proposal.status}
+              {proposal.club_name} · {proposal.category} · Rev #{proposal.current_revision || 1} · {proposal.stage_label?.replace(/^Stage \d+:\s*/, '') || proposal.status}
             </p>
           </div>
 
@@ -232,15 +245,15 @@ export const ProposalDetails: React.FC = () => {
           </div>
         )}
 
-        {!isApproved && !isAlreadyPublished && (
+                        {(!isApproved && !isAlreadyPublished) || (proposal.authority_assignments && proposal.authority_assignments.length > 0 && !unanimityProgress(proposal).complete) ? (
           <div className="p-md rounded-md bg-info-container/40 border border-info-container text-on-info-container flex items-start gap-sm text-body-md">
             <span className="material-symbols-outlined text-[20px] shrink-0 mt-0.5">shield_lock</span>
             <div>
-              <strong>Governance Gate Enforced:</strong> Event publication is locked until both Lecturer Coordinator endorsement and Higher University Authority final approval are completed.
+              <strong>Governance Gate Enforced:</strong> Event publication is locked until the Lecturer Coordinator endorses AND every assigned Higher Authority approves the current revision (rev #{proposal.current_revision || 1}).
               {proposal.comment && <p className="mt-xs text-label-md"><strong>Reviewer Feedback:</strong> {proposal.comment}</p>}
             </div>
           </div>
-        )}
+        ) : null}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-xl items-start">
           {/* Left Column: Proposal Details OR O05 Revision Form */}
@@ -523,10 +536,10 @@ export const ProposalDetails: React.FC = () => {
                 <span className="material-symbols-outlined text-[20px] text-success mt-0.5">check_circle</span>
                 <div className="flex flex-col">
                   <span className="font-title text-title-md text-light-on-surface font-semibold">
-                    Stage 1: Club Committee Quorum
+                    Stage 1: Club Officer Submission
                   </span>
                   <span className="font-label text-label-sm text-light-on-surface-variant">
-                    Mandatory officer signatures before Faculty routing
+                    Any officer submits straight to the Lecturer Coordinator
                   </span>
                 </div>
               </li>
@@ -545,7 +558,7 @@ export const ProposalDetails: React.FC = () => {
                   </span>
                   <span className="font-label text-label-sm text-light-on-surface-variant">
                     {proposal.coordinator_endorsement
-                      ? `Endorsed by ${proposal.coordinator_endorsement.name || proposal.coordinator_endorsement.by} (${proposal.coordinator_endorsement.date})`
+                      ? `Endorsed rev #${(proposal.coordinator_endorsements || []).find((e) => e.revision_number === (proposal.current_revision || 1))?.revision_number || proposal.current_revision || 1} by ${proposal.coordinator_endorsement.name || proposal.coordinator_endorsement.by} (${proposal.coordinator_endorsement.date})`
                       : proposal.stage === 2
                       ? 'Currently under Faculty Coordinator review'
                       : 'Pending Coordinator vetting'}
@@ -553,33 +566,51 @@ export const ProposalDetails: React.FC = () => {
                 </div>
               </li>
 
-              <li className="flex items-start gap-sm">
-                <span
-                  className={`material-symbols-outlined text-[20px] mt-0.5 ${
-                    proposal.stage >= 4 || proposal.status === 'Approved' || proposal.status === 'Approved & Published'
-                      ? 'text-success'
-                      : proposal.stage === 3
-                      ? 'text-info-primary'
-                      : 'text-light-on-surface-variant'
-                  }`}
-                >
-                  {proposal.stage >= 4 || proposal.status === 'Approved' || proposal.status === 'Approved & Published'
-                    ? 'check_circle'
-                    : proposal.stage === 3
-                    ? 'pending_actions'
-                    : 'radio_button_unchecked'}
-                </span>
-                <div className="flex flex-col">
-                  <span className="font-title text-title-md text-light-on-surface font-semibold">
-                    Stage 3: Higher University Authority Sign-Off
-                  </span>
-                  <span className="font-label text-label-sm text-light-on-surface-variant">
-                    {proposal.authorities && proposal.authorities.length > 0
-                      ? `Routed to: ${proposal.authorities.join(', ')}`
-                      : 'Dean / Bursar / Registrar sign-off'}
-                  </span>
-                </div>
-              </li>
+              {(() => {
+                const seats = proposal.authority_assignments || proposal.authorities || [];
+                const progress = unanimityProgress(proposal);
+                const decided = new Set(
+                  (proposal.authority_decisions || [])
+                    .filter((d) => d.revision_number === (proposal.current_revision || 1) && d.decision === 'Approved')
+                    .map((d) => d.authority.toLowerCase())
+                );
+                return (
+                  <li className="flex items-start gap-sm">
+                    <span
+                      className={`material-symbols-outlined text-[20px] mt-0.5 ${
+                        progress.complete
+                          ? 'text-success'
+                          : proposal.stage === 3
+                          ? 'text-info-primary'
+                          : 'text-light-on-surface-variant'
+                      }`}
+                    >
+                      {progress.complete ? 'check_circle' : proposal.stage === 3 ? 'pending_actions' : 'radio_button_unchecked'}
+                    </span>
+                    <div className="flex flex-col gap-xs">
+                      <span className="font-title text-title-md text-light-on-surface font-semibold">
+                        Stage 3: Higher Authority Sign-Off ({progress.approved}/{progress.required || seats.length || '…'})
+                      </span>
+                      {seats.length > 0 ? (
+                        <ul className="list-none p-0 m-0 flex flex-col gap-xs">
+                          {seats.map((s) => (
+                            <li key={s} className="flex items-center gap-xs font-label text-label-sm text-light-on-surface-variant">
+                              <span className="material-symbols-outlined text-[16px]">
+                                {decided.has(s.toLowerCase()) ? 'check_circle' : 'radio_button_unchecked'}
+                              </span>
+                              <span>{s}{decided.has(s.toLowerCase()) ? ' — approved' : ''}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <span className="font-label text-label-sm text-light-on-surface-variant">
+                          Awaiting coordinator routing
+                        </span>
+                      )}
+                    </div>
+                  </li>
+                );
+              })()}
 
               <li className="flex items-start gap-sm">
                 <span

@@ -18,24 +18,33 @@ export const OrganizerDashboard: React.FC = () => {
   useEffect(() => {
     const loadData = async () => {
       try {
+        // C1 — dashboard metrics are scoped to the officer's own club.
+        const cid = (user?.club_id || '').toLowerCase();
+        const cname = (user?.club_name || '').toLowerCase();
+        const inClub = <T extends { club_id?: string; club_name?: string }>(items: T[]): T[] =>
+          items.filter((i) =>
+            cid ? (i.club_id || '').toLowerCase() === cid : (i.club_name || '').toLowerCase() === cname
+          );
         const [ev, pr, rg, rf, mb] = await Promise.all([
-          dataService.getEvents(),
-          dataService.getProposals(),
+          dataService.getAllEventsForManagement(),
+          dataService.getProposalsScoped({ role: 'organizer', clubId: user?.club_id, clubName: user?.club_name }),
           dataService.getRegistrations(),
           dataService.getRefundRequests(),
           dataService.getClubMembers(),
         ]);
-        setEvents(ev);
+        const myEvents = inClub(ev);
+        const myEventIds = new Set(myEvents.map((e) => e.id));
+        setEvents(myEvents);
         setProposals(pr);
-        setRegistrations(rg);
-        setRefunds(rf);
-        setMembers(mb);
+        setRegistrations(rg.filter((r) => myEventIds.has(r.event_id)));
+        setRefunds(inClub(rf));
+        setMembers(mb.filter((m) => (cid && (m.club_id || '').toLowerCase() === cid) || (!cid && cname)));
       } finally {
         setLoading(false);
       }
     };
     loadData();
-  }, []);
+  }, [user?.club_id, user?.club_name]);
 
   const activeEvents = events.filter((e) => e.status === 'published');
   const pendingProps = proposals.filter((p) => p.status !== 'Approved & Published' && p.status !== 'Rejected');
@@ -52,7 +61,7 @@ export const OrganizerDashboard: React.FC = () => {
               Club Officer Console
             </h1>
             <p className="font-body text-body-md text-light-on-surface-variant">
-              Welcome, {user?.name || 'Amara Silva'} · Real-time metrics across proposals, registrations, QR gates, and refunds.
+              Welcome, {user?.name || 'Club Officer'} · {user?.club_name || 'Your club'} metrics across proposals, registrations, QR gates, and refunds.
             </p>
           </div>
           <div className="flex items-center gap-sm flex-wrap">

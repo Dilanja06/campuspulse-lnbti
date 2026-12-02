@@ -1,46 +1,64 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
 import { CommitteeLayout } from '../../components/CommitteeLayout';
+import { useAuth } from '../../context/AuthContext';
 import { dataService } from '../../services/dataService';
-import { CommitteeActionItem, CommitteeMemberProfile } from '../../types';
+import { ProposalItem } from '../../types';
+
+/**
+ * C1/C6 — Committee "Club Proposals" tracker. Lists ONLY this club's proposals
+ * with live workflow status. Committee seats no longer gate anything: this is a
+ * read-only tracker, not a sign-off queue.
+ */
+const statusStyle = (status: string): string => {
+  if (status === 'Approved & Published' || status === 'Approved')
+    return 'bg-success-container text-on-success-container';
+  if (status === 'Revision Requested') return 'bg-warning-container text-on-warning-container';
+  if (status === 'Rejected') return 'bg-light-error-container text-light-on-error-container';
+  if (status === 'Higher Authority' || status === 'Pending Review')
+    return 'bg-info-container text-on-info-container';
+  return 'bg-light-surface-container text-light-on-surface-variant';
+};
 
 export const AssignedCommitteeActions: React.FC = () => {
-  const [actions, setActions] = useState<CommitteeActionItem[]>([]);
-  const [currentMember, setCurrentMember] = useState<CommitteeMemberProfile>(
-    dataService.getCurrentCommitteeMember()
-  );
+  const { user } = useAuth();
+  const [proposals, setProposals] = useState<ProposalItem[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const loadData = async () => {
-    try {
-      const allActions = await dataService.getCommitteeActions();
-      setActions(allActions);
-      setCurrentMember(dataService.getCurrentCommitteeMember());
-    } catch (err) {
-      console.error('Failed to load committee actions:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
+    const loadData = async () => {
+      try {
+        const mine = await dataService.getProposalsScoped({
+          role: 'committee',
+          clubId: user?.club_id,
+          clubName: user?.club_name,
+        });
+        setProposals(mine);
+      } catch (err) {
+        console.error('Failed to load club proposals:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
     loadData();
-  }, []);
+    const unsub = dataService.subscribe(loadData, ['proposals']);
+    return () => unsub();
+  }, [user?.club_id, user?.club_name]);
 
   return (
-    <CommitteeLayout onRoleChanged={loadData}>
+    <CommitteeLayout>
       <main className="flex-1 p-xl max-w-[1280px] w-full mx-auto flex flex-col gap-lg">
         <div className="flex flex-col gap-xs">
           <h1 className="font-headline text-headline-lg text-light-on-surface">
-            Assigned Committee Actions
+            Club Proposals
           </h1>
           <p className="font-body text-body-md text-light-on-surface-variant">
-            Proposals and financial items requiring your individual {currentMember.role} decision-maker action.
+            {user?.club_name || 'Your club'} proposals and their live approval status.
+            Committee review is advisory — any officer submission goes straight to the Lecturer Coordinator.
           </p>
         </div>
 
         <section
-          aria-label="Committee action table"
+          aria-label="Club proposals tracker"
           className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden shadow-sm"
         >
           <div className="overflow-x-auto">
@@ -48,87 +66,80 @@ export const AssignedCommitteeActions: React.FC = () => {
               <thead>
                 <tr className="bg-light-surface-container-low border-b border-light-outline-variant">
                   <th className="px-md py-md font-label text-label-md text-light-on-surface-variant whitespace-nowrap">
-                    Ref ID
+                    Ref / Rev
                   </th>
                   <th className="px-md py-md font-label text-label-md text-light-on-surface-variant whitespace-nowrap">
-                    Item
+                    Proposal
                   </th>
                   <th className="px-md py-md font-label text-label-md text-light-on-surface-variant whitespace-nowrap">
-                    Assigned Role Action
+                    Coordinator
                   </th>
                   <th className="px-md py-md font-label text-label-md text-light-on-surface-variant whitespace-nowrap">
-                    Committee Vote
+                    Authorities
                   </th>
                   <th className="px-md py-md font-label text-label-md text-light-on-surface-variant whitespace-nowrap">
-                    My Status
-                  </th>
-                  <th className="px-md py-md font-label text-label-md text-light-on-surface-variant text-right whitespace-nowrap">
-                    Action
+                    Status
                   </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-light-outline-variant">
                 {loading ? (
                   <tr>
-                    <td colSpan={6} className="px-md py-xl text-center text-light-on-surface-variant font-body">
-                      Loading committee actions...
+                    <td colSpan={5} className="px-md py-xl text-center text-light-on-surface-variant font-body">
+                      Loading club proposals...
                     </td>
                   </tr>
-                ) : actions.length === 0 ? (
+                ) : proposals.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-md py-xl text-center text-light-on-surface-variant font-body">
-                      No actions assigned to this committee.
+                    <td colSpan={5} className="px-md py-xl text-center text-light-on-surface-variant font-body">
+                      No proposals from your club yet. Officers submit via the Organizer workspace.
                     </td>
                   </tr>
                 ) : (
-                  actions.map((act) => {
-                    // Check seat status for current member
-                    const mySeat = act.seats.find(
-                      (s) => s.role.toLowerCase() === currentMember.role.toLowerCase()
-                    );
-                    const isPending = !mySeat || mySeat.status === 'Pending';
-
+                  proposals.map((p) => {
+                    const progress =
+                      p.authority_assignments && p.authority_assignments.length > 0
+                        ? (() => {
+                            const rev = p.current_revision || 1;
+                            const approved = new Set(
+                              (p.authority_decisions || [])
+                                .filter((d) => d.revision_number === rev && d.decision === 'Approved')
+                                .map((d) => d.authority.toLowerCase())
+                            );
+                            return `${p.authority_assignments!.filter((a) => approved.has(a.toLowerCase())).length}/${p.authority_assignments!.length}`;
+                          })()
+                        : null;
                     return (
-                      <tr key={act.id} className="hover:bg-light-surface-container-low transition-colors duration-state-change">
-                        <td className="px-md py-md font-mono text-mono-md text-light-on-surface-variant tabular-nums whitespace-nowrap">
-                          {act.code}
+                      <tr key={p.id} className="hover:bg-light-surface-container-low transition-colors duration-state-change">
+                        <td className="px-md py-md whitespace-nowrap">
+                          <div className="font-mono text-mono-md text-light-on-surface-variant tabular-nums">
+                            {p.code}
+                          </div>
+                          <div className="font-label text-label-sm text-light-on-surface-variant">
+                            Rev #{p.current_revision || 1}
+                          </div>
                         </td>
-                        <td className="px-md py-md font-title text-title-md text-light-on-surface whitespace-nowrap font-medium">
-                          {act.item_title}
+                        <td className="px-md py-md">
+                          <div className="font-title text-title-md text-light-on-surface font-medium whitespace-nowrap">
+                            {p.title}
+                          </div>
+                          <div className="font-body text-body-sm text-light-on-surface-variant">
+                            {p.event_date} · {p.venue}
+                          </div>
                         </td>
-                        <td className="px-md py-md font-body text-body-md text-light-on-surface-variant whitespace-nowrap">
-                          {act.assigned_role_action}
+                        <td className="px-md py-md font-body text-body-md text-light-on-surface whitespace-nowrap">
+                          {p.coordinator_endorsement?.name || p.coordinator_endorsement?.by || '—'}
                         </td>
-                        <td className="px-md py-md font-mono text-mono-md text-light-on-surface tabular-nums whitespace-nowrap">
-                          {act.signed_count} of {act.total_seats} signed
+                        <td className="px-md py-md font-body text-body-sm text-light-on-surface-variant">
+                          {(p.authority_assignments || p.authorities || []).join(', ') || '—'}
+                          {progress && (
+                            <span className="font-mono text-mono-sm text-light-primary font-semibold"> ({progress})</span>
+                          )}
                         </td>
                         <td className="px-md py-md whitespace-nowrap">
-                          <span
-                            role="status"
-                            className={`inline-flex items-center gap-xs px-sm py-xs rounded-full whitespace-nowrap ${
-                              isPending
-                                ? 'bg-warning-container text-on-warning-container'
-                                : 'bg-success-container text-on-success-container'
-                            }`}
-                          >
-                            <span className="font-label text-label-sm font-semibold">
-                              {isPending ? 'Pending' : 'Signed'}
-                            </span>
+                          <span className={`inline-flex items-center gap-xs px-sm py-xs rounded-full whitespace-nowrap ${statusStyle(p.status)}`}>
+                            <span className="font-label text-label-sm font-semibold">{p.status}</span>
                           </span>
-                        </td>
-                        <td className="px-md py-md text-right whitespace-nowrap">
-                          <Link
-                            to={`/committee/actions/${act.id}`}
-                            className={`inline-flex items-center justify-center px-md py-xs rounded transition-colors duration-state-change no-underline ${
-                              isPending
-                                ? 'bg-light-primary text-light-on-primary hover:bg-light-primary-container'
-                                : 'bg-light-surface-container-lowest text-light-primary border border-light-outline-variant hover:bg-light-surface-container-low'
-                            }`}
-                          >
-                            <span className="font-label text-label-md whitespace-nowrap">
-                              {isPending ? 'Act Now' : 'View'}
-                            </span>
-                          </Link>
                         </td>
                       </tr>
                     );

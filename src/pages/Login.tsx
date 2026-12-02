@@ -30,8 +30,8 @@ export const Login: React.FC = () => {
       } else {
         setErrorMsg(res.error || 'Invalid email or password.');
       }
-    } catch (err: any) {
-      setErrorMsg(err.message || 'An unexpected error occurred during login');
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'An unexpected error occurred during login');
     } finally {
       setLoading(false);
     }
@@ -49,8 +49,8 @@ export const Login: React.FC = () => {
       } else {
         setErrorMsg(res.error || 'Demo sign-in unavailable.');
       }
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to sign in');
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to sign in');
     } finally {
       setLoading(false);
     }

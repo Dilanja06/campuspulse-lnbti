@@ -1,0 +1,192 @@
+/**
+ * Governance kernel (C1/C2/C3/C7 fixes).
+ *
+ * Every state-changing governance function in dataService routes through here:
+ *  - requireGovernanceActor: verifies the caller actually holds the claimed role
+ *    and (for club-scoped roles) belongs to the proposal's club. Client-side
+ *    guard only — true enforcement lives in Supabase RLS (see supabase_setup.sql).
+ *  - notifyGovernance: fan-out a notification to the next actor(s) in the chain.
+ *  - Transition validators: each mutation declares the from-statuses it accepts;
+ *    anything else is rejected with an explicit error instead of silent mutation.
+ */
+import type {
+  AuthorityDecision,
+  ProposalItem,
+} from '../types';
+
+export type GovernanceRole =
+  | 'organizer'
+  | 'committee'
+  | 'coordinator'
+  | 'authority'
+  | 'verification'
+  | 'admin';
+
+export interface GovernanceActor {
+  name: string;
+  role: GovernanceRole;
+  club_id?: string;
+  club_name?: string;
+  department?: string;
+}
+
+export interface GuardResult {
+  ok: boolean;
+  error?: string;
+}
+
+/** Verify the claimed actor may touch this proposal. Never trust the button — check. */
+export function requireGovernanceActor(
+  actor: GovernanceActor | null | undefined,
+  allowedRoles: GovernanceRole[],
+  proposal?: Pick<ProposalItem, 'club_id' | 'club_name' | 'code'> | null,
+): GuardResult {
+  if (!actor || !actor.name) {
+    return { ok: false, error: 'No verified session. Sign in before acting on governance records.' };
+  }
+  if (!allowedRoles.includes(actor.role)) {
+    return {
+      ok: false,
+      error: `Role "${actor.role}" is not permitted to perform this governance action (requires ${allowedRoles.join(' / ')}).`,
+    };
+  }
+  // Club-scoped roles (organizer/committee) may only touch their own club's proposals.
+  if ((actor.role === 'organizer' || actor.role === 'committee') && proposal) {
+    const actorClub = (actor.club_id || '').toLowerCase();
+    const propClub = (proposal.club_id || '').toLowerCase();
+    if (actorClub && propClub && actorClub !== propClub) {
+      return {
+        ok: false,
+        error: `Cross-club action blocked: ${actor.name} (${actor.club_name || actorClub}) cannot act on ${proposal.code} which belongs to another club.`,
+      };
+    }
+  }
+  return { ok: true };
+}
+
+/** Coordinator may only review proposals from clubs assigned to them. */
+export function coordinatorMayReview(
+  coordinatorName: string,
+  assignedClubNames: string[],
+  proposal: Pick<ProposalItem, 'club_name' | 'code'>,
+): GuardResult {
+  if (assignedClubNames.length === 0) return { ok: true }; // unconfigured = legacy open queue
+  const mine = assignedClubNames.some(
+    (c) => c.toLowerCase() === (proposal.club_name || '').toLowerCase(),
+  );
+  if (!mine) {
+    return {
+      ok: false,
+      error: `${coordinatorName} is not assigned to ${proposal.club_name}. Proposal ${proposal.code} was routed to its own faculty coordinator.`,
+    };
+  }
+  return { ok: true };
+}
+
+/** From-status gate: reject transitions that skip the workflow. */
+export function requireStatus(
+  proposal: ProposalItem,
+  allowed: Array<ProposalItem['status']>,
+  action: string,
+): GuardResult {
+  if (!allowed.includes(proposal.status)) {
+    return {
+      ok: false,
+      error: `Cannot ${action}: ${proposal.code} is "${proposal.status}". This action requires status ${allowed.map((s) => `"${s}"`).join(' or ')}.`,
+    };
+  }
+  return { ok: true };
+}
+
+/** Normalize a routed-authority list: trim, de-dupe (case-insensitive), drop empties. */
+export function normalizeAuthorities(input: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of input || []) {
+    const name = (raw || '').trim();
+    if (!name) continue;
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(name);
+  }
+  return out;
+}
+
+/** Unanimity check: every assigned seat must have an Approved decision on THIS revision. */
+export function unanimityProgress(
+  proposal: Pick<ProposalItem, 'authority_assignments' | 'authorities' | 'authority_decisions' | 'current_revision'>,
+): { approved: number; required: number; complete: boolean; pending: string[] } {
+  const required = proposal.authority_assignments || proposal.authorities || [];
+  const rev = proposal.current_revision || 1;
+  const decisions = (proposal.authority_decisions || []).filter((d) => d.revision_number === rev);
+  const approvedSeats = new Set(
+    decisions.filter((d) => d.decision === 'Approved').map((d) => d.authority.toLowerCase()),
+  );
+  const pending = required.filter((a) => !approvedSeats.has(a.toLowerCase()));
+  return {
+    approved: required.length - pending.length,
+    required: required.length,
+    complete: required.length > 0 && pending.length === 0,
+    pending,
+  };
+}
+
+/** Record (or replace) this seat's decision on the current revision. */
+export function recordAuthorityDecision(
+  proposal: ProposalItem,
+  seat: string,
+  decision: AuthorityDecision,
+): void {
+  const rev = proposal.current_revision || 1;
+  const rest = (proposal.authority_decisions || []).filter(
+    (d) => !(d.revision_number === rev && d.authority.toLowerCase() === seat.toLowerCase()),
+  );
+  proposal.authority_decisions = [...rest, decision];
+}
+
+// --- Notification hub -------------------------------------------------------
+
+export interface GovernanceNotice {
+  title: string;
+  description: string;
+  link?: string;
+  type: 'warning' | 'success' | 'error' | 'info' | 'secondary';
+  icon: string;
+}
+
+const noticeListeners = new Set<(n: GovernanceNotice & { userId?: string }) => void>();
+
+/** Pages/services subscribe to receive governance notices for specific users. */
+export function subscribeGovernanceNotices(
+  listener: (n: GovernanceNotice & { userId?: string }) => void,
+): () => void {
+  noticeListeners.add(listener);
+  return () => {
+    noticeListeners.delete(listener);
+  };
+}
+
+/** Emit a governance notice. dataService persists it; listeners update live views. */
+export function emitNotice(notice: GovernanceNotice & { userId?: string }): void {
+  noticeListeners.forEach((l) => {
+    try {
+      l(notice);
+    } catch {
+      // listener errors must never break a governance transition
+    }
+  });
+}
+
+export function todayStamp(): string {
+  return new Date().toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+export function nowStamp(): string {
+  const d = new Date();
+  return `${todayStamp()} · ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+}

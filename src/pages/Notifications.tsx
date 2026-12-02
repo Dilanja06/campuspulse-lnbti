@@ -29,7 +29,7 @@ export const Notifications: React.FC = () => {
 
   useEffect(() => {
     loadNotifications();
-    const unsub = dataService.subscribe(loadNotifications);
+    const unsub = dataService.subscribe(loadNotifications, ['notifications']);
     return () => unsub();
   }, [user?.id]);
 

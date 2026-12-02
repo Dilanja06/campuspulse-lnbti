@@ -33,7 +33,7 @@ export const Home: React.FC = () => {
       }
     };
     loadHomeData();
-    const unsub = dataService.subscribe(loadHomeData);
+    const unsub = dataService.subscribe(loadHomeData, ['events', 'registrations', 'notifications']);
     return () => unsub();
   }, [user?.id, user?.email]);
 
@@ -103,7 +103,7 @@ export const Home: React.FC = () => {
             className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-xs shadow-sm no-underline hover:border-light-primary transition-colors"
           >
             <span className="font-label text-label-md text-light-on-surface-variant">Active Registrations</span>
-            <span className="font-headline text-display-sm text-light-primary font-bold tabular-nums">
+            <span className="font-headline text-headline-md text-light-on-surface tabular-nums">
               {registrations.length}
             </span>
             <span className="font-label text-label-sm text-light-on-surface-variant">
@@ -116,7 +116,7 @@ export const Home: React.FC = () => {
             className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-xs shadow-sm no-underline hover:border-light-primary transition-colors"
           >
             <span className="font-label text-label-md text-light-on-surface-variant">Open Campus Events</span>
-            <span className="font-headline text-display-sm text-success font-bold tabular-nums">
+            <span className="font-headline text-headline-md text-light-on-surface tabular-nums">
               {events.length}
             </span>
             <span className="font-label text-label-sm text-light-on-surface-variant">
@@ -129,7 +129,7 @@ export const Home: React.FC = () => {
             className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-xs shadow-sm no-underline hover:border-light-primary transition-colors"
           >
             <span className="font-label text-label-md text-light-on-surface-variant">Joined &amp; Followed Clubs</span>
-            <span className="font-headline text-display-sm text-info-primary font-bold tabular-nums">
+            <span className="font-headline text-headline-md text-light-on-surface tabular-nums">
               {clubs.filter((c) => c.status === 'Active Member' || c.status === 'Following').length}
             </span>
             <span className="font-label text-label-sm text-light-on-surface-variant">
@@ -142,7 +142,7 @@ export const Home: React.FC = () => {
             className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-xs shadow-sm no-underline hover:border-light-primary transition-colors"
           >
             <span className="font-label text-label-md text-light-on-surface-variant">Unread Notifications</span>
-            <span className="font-headline text-display-sm text-warning font-bold tabular-nums">
+            <span className="font-headline text-headline-md text-light-on-surface tabular-nums">
               {unreadNotifs.length}
             </span>
             <span className="font-label text-label-sm text-light-on-surface-variant">

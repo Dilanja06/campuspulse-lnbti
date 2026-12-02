@@ -1,20 +1,36 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CoordinatorLayout } from '../../components/CoordinatorLayout';
+import { useAuth } from '../../context/AuthContext';
 import { dataService } from '../../services/dataService';
 import { ProposalItem } from '../../types';
 import { getProposalDocuments } from '../../utils/documentUtils';
 
 export const ProposalReviewQueue: React.FC = () => {
+  const { user } = useAuth();
   const [proposals, setProposals] = useState<ProposalItem[]>([]);
+  const [assignedClubs, setAssignedClubs] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState<'pending' | 'revision' | 'endorsed'>('pending');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const fetchProposals = async () => {
       try {
-        const all = await dataService.getProposals();
-        setProposals(all);
+        // C1 — coordinator sees only their assigned clubs' proposals.
+        const [all, official] = await Promise.all([
+          dataService.getProposals(),
+          dataService.getOfficialClubs(),
+        ]);
+        const mine = official
+          .filter((c) => (c.coordinator || '').toLowerCase() === (user?.name || '').toLowerCase())
+          .map((c) => c.name);
+        setAssignedClubs(mine);
+        const allowed = new Set(mine.map((c) => c.toLowerCase()));
+        setProposals(
+          mine.length === 0
+            ? all
+            : all.filter((p) => allowed.has((p.club_name || '').toLowerCase())),
+        );
       } catch (err) {
         console.warn('Error fetching review queue:', err);
       } finally {
@@ -22,12 +38,14 @@ export const ProposalReviewQueue: React.FC = () => {
       }
     };
     fetchProposals();
-  }, []);
+  }, [user?.name]);
 
-  const pendingList = proposals.filter((p) => p.status === 'Pending Review' || p.stage === 2);
+  // C-clarity — Pending matches only actionable items (excludes revisions,
+  // which live under their own tab; excludes terminal/forwarded states).
+  const pendingList = proposals.filter((p) => p.status === 'Pending Review');
   const revisionList = proposals.filter((p) => p.status === 'Revision Requested');
   const endorsedList = proposals.filter(
-    (p) => p.status === 'Higher Authority' || p.status === 'Approved & Published' || p.status === 'Endorsed' || p.stage >= 3
+    (p) => p.status === 'Higher Authority' || p.status === 'Approved & Published' || p.status === 'Endorsed' || p.status === 'Approved'
   );
 
   const currentTabList = () => {
@@ -45,7 +63,9 @@ export const ProposalReviewQueue: React.FC = () => {
             Proposal Review Queue
           </h1>
           <p className="font-body text-body-md text-light-on-surface-variant">
-            Proposals endorsed by all 5 club decision-makers from your assigned clubs.
+            {assignedClubs.length > 0
+              ? `Proposals from your assigned clubs: ${assignedClubs.join(' · ')}.`
+              : 'Proposals awaiting lecturer coordinator review.'}
           </p>
         </div>
 
@@ -125,7 +145,13 @@ export const ProposalReviewQueue: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-light-outline-variant">
-                {currentTabList().map((prop) => (
+                {loading ? (
+                  <tr>
+                    <td colSpan={6} className="px-md py-xl text-center font-body text-body-md text-light-on-surface-variant">
+                      Loading coordinator review queue...
+                    </td>
+                  </tr>
+                ) : currentTabList().map((prop) => (
                   <tr key={prop.id} className="hover:bg-light-surface-container-low/40 transition-colors">
                     <td className="px-md py-md font-mono text-mono-md text-light-on-surface-variant tabular-nums whitespace-nowrap">
                       {prop.code}
@@ -153,7 +179,7 @@ export const ProposalReviewQueue: React.FC = () => {
                       LKR {prop.budget.toLocaleString()}
                     </td>
                     <td className="px-md py-md whitespace-nowrap">
-                      {prop.status === 'Pending Review' || (prop.stage === 2 && prop.status !== 'Revision Requested' && prop.status !== 'Rejected' && prop.status !== 'Higher Authority' && prop.status !== 'Approved' && prop.status !== 'Approved & Published') ? (
+                      {prop.status === 'Pending Review' ? (
                         <span className="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-info-container text-on-info-container whitespace-nowrap">
                           <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
                             hourglass_top
@@ -186,12 +212,12 @@ export const ProposalReviewQueue: React.FC = () => {
                       <Link
                         to={`/coordinator/proposals/${prop.id}/review`}
                         className={`inline-flex items-center justify-center px-md py-xs rounded font-label text-label-md whitespace-nowrap no-underline transition-colors ${
-                          prop.status === 'Pending Review' || (prop.stage === 2 && prop.status !== 'Revision Requested' && prop.status !== 'Rejected' && prop.status !== 'Higher Authority' && prop.status !== 'Approved' && prop.status !== 'Approved & Published')
+                          prop.status === 'Pending Review'
                             ? 'bg-light-primary text-light-on-primary hover:bg-light-primary-container'
                             : 'bg-light-surface-container-lowest text-light-primary border border-light-outline-variant hover:bg-light-surface-container-low'
                         }`}
                       >
-                        {prop.status === 'Pending Review' || (prop.stage === 2 && prop.status !== 'Revision Requested' && prop.status !== 'Rejected' && prop.status !== 'Higher Authority' && prop.status !== 'Approved' && prop.status !== 'Approved & Published') ? 'Review' : 'View'}
+                        {prop.status === 'Pending Review' ? 'Review' : 'View'}
                       </Link>
                     </td>
                   </tr>

@@ -3,6 +3,7 @@ import { OrganizerLayout } from '../../components/OrganizerLayout';
 import { EventItem, QRScannerDevice, AttendanceScanLog, QRScanOutcome } from '../../types';
 import { dataService } from '../../services/dataService';
 import { isDemoModeEnabled } from '../../context/AuthContext';
+import { mintQrToken, qrSigningSecret } from '../../utils/qrSigning';
 
 export const AttendanceScanner: React.FC = () => {
   const [events, setEvents] = useState<EventItem[]>([]);
@@ -73,7 +74,7 @@ export const AttendanceScanner: React.FC = () => {
               QR Attendance Scanner &amp; Check-In Logs
             </h1>
             <p className="font-body text-body-md text-light-on-surface-variant">
-              Strict cryptographic check-in gate using dynamic 30s student QR tokens and authorized scanner devices. Manual registration check-in bypass is disabled.
+              Strict signed check-in gate: only fresh CampusPulse-signed (CP2) passes with unused nonces are accepted, verified against authorized scanner devices. Manual registration check-in bypass is disabled; legacy and bare-code payloads are rejected.
             </p>
           </div>
           <span className="inline-flex items-center gap-xs px-md py-xs rounded-full bg-info-container text-on-info-container font-label text-label-sm whitespace-nowrap">
@@ -122,17 +123,21 @@ export const AttendanceScanner: React.FC = () => {
 
               <label className="flex flex-col gap-xs">
                 <span className="font-label text-label-md text-light-on-surface font-semibold">
-                  Scanned QR Payload or Registration Code
+                  Scanned QR Payload (signed CP2 only)
                 </span>
                 <input
                   type="text"
                   required
                   value={qrInput}
                   onChange={(e) => setQrInput(e.target.value)}
-                  placeholder="CP1|REG-2026-8841|ev-hackathon|1760000000000"
+                  placeholder="CP2|nonce|REG-2026-8841|evt-…|…|signature"
                   className="px-md py-sm rounded border border-light-outline bg-light-surface-container-lowest text-light-on-surface font-mono text-body-md"
                 />
               </label>
+
+              <p className="font-body text-body-sm text-light-on-surface-variant m-0">
+                Legacy CP1 payloads and bare registration codes are rejected outright — every pass must carry a fresh CampusPulse signature and an unused nonce.
+              </p>
 
               <button
                 type="submit"
@@ -156,33 +161,55 @@ export const AttendanceScanner: React.FC = () => {
             {isDemoModeEnabled && (
               <div className="pt-sm border-t border-light-outline-variant flex flex-col gap-xs">
                 <span className="font-label text-label-sm text-light-on-surface-variant font-semibold uppercase tracking-wider">
-                  Sandbox Scan Outcome Simulators
+                  Sandbox Scan Outcome Simulators (signed CP2)
                 </span>
                 <div className="flex flex-wrap gap-xs">
                   <button
                     type="button"
-                    onClick={() =>
-                      handleVerifyScan(`CP1|REG-2026-8841|${selectedEventId}|${Date.now()}`)
-                    }
+                    onClick={async () => {
+                      const cfg = await dataService.getSystemConfig();
+                      const t = await mintQrToken('REG-2026-8841', selectedEventId, qrSigningSecret(cfg));
+                      handleVerifyScan(t.payload);
+                    }}
                     className="px-sm py-xs rounded bg-success-container text-on-success-container text-label-sm font-medium border-0 cursor-pointer"
                   >
-                    Fresh Live Token
+                    Fresh Signed Token
                   </button>
                   <button
                     type="button"
-                    onClick={() =>
-                      handleVerifyScan(`CP1|REG-2026-8841|${selectedEventId}|${Date.now() - 120000}`)
-                    }
+                    onClick={async () => {
+                      const cfg = await dataService.getSystemConfig();
+                      const t = await mintQrToken('REG-2026-8841', selectedEventId, qrSigningSecret(cfg), Date.now() - 120000);
+                      handleVerifyScan(t.payload);
+                    }}
                     className="px-sm py-xs rounded bg-warning-container text-on-warning-container text-label-sm font-medium border-0 cursor-pointer"
                   >
                     Expired (120s)
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleVerifyScan(`CP1|REG-2026-8841|ev-wrong-999|${Date.now()}`)}
+                    onClick={async () => {
+                      const cfg = await dataService.getSystemConfig();
+                      const t = await mintQrToken('REG-2026-8841', 'ev-wrong-999', qrSigningSecret(cfg));
+                      handleVerifyScan(t.payload);
+                    }}
                     className="px-sm py-xs rounded bg-light-error-container text-light-on-error-container text-label-sm font-medium border-0 cursor-pointer"
                   >
                     Wrong Event
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleVerifyScan(`CP1|REG-2026-8841|${selectedEventId}|${Date.now()}`)}
+                    className="px-sm py-xs rounded bg-light-error-container text-light-on-error-container text-label-sm font-medium border-0 cursor-pointer"
+                  >
+                    Legacy CP1 (must reject)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleVerifyScan('REG-2026-8841')}
+                    className="px-sm py-xs rounded bg-light-error-container text-light-on-error-container text-label-sm font-medium border-0 cursor-pointer"
+                  >
+                    Bare Code (must reject)
                   </button>
                 </div>
               </div>

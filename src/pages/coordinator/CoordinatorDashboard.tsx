@@ -19,7 +19,15 @@ export const CoordinatorDashboard: React.FC = () => {
           dataService.getProposals(),
           dataService.getOfficialClubs(),
         ]);
-        setProposals(propData);
+        // C1 — coordinator sees only their assigned clubs' proposals.
+        const mine = clubsData
+          .filter((c) => (c.coordinator || '').toLowerCase() === (user?.name || '').toLowerCase())
+          .map((c) => c.name.toLowerCase());
+        setProposals(
+          mine.length === 0
+            ? propData
+            : propData.filter((p) => mine.includes((p.club_name || '').toLowerCase()))
+        );
         setOfficialClubs(clubsData);
       } catch (err) {
         console.error('Error loading coordinator dashboard:', err);
@@ -28,18 +36,9 @@ export const CoordinatorDashboard: React.FC = () => {
       }
     };
     loadData();
-  }, []);
+  }, [user?.name]);
 
-  const pendingReviews = proposals.filter(
-    (p) =>
-      p.status === 'Pending Review' ||
-      (p.stage === 2 &&
-        p.status !== 'Revision Requested' &&
-        p.status !== 'Higher Authority' &&
-        p.status !== 'Approved' &&
-        p.status !== 'Approved & Published' &&
-        p.status !== 'Rejected')
-  );
+  const pendingReviews = proposals.filter((p) => p.status === 'Pending Review');
   const revisionRequested = proposals.filter((p) => p.status === 'Revision Requested');
   const endorsedProposals = proposals.filter(
     (p) =>

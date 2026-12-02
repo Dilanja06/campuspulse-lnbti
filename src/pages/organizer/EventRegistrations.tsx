@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { OrganizerLayout } from '../../components/OrganizerLayout';
+import { useAuth } from '../../context/AuthContext';
 import { RegistrationItem, EventItem } from '../../types';
 import { dataService } from '../../services/dataService';
 
 export const EventRegistrations: React.FC = () => {
+  const { user } = useAuth();
   const [registrations, setRegistrations] = useState<RegistrationItem[]>([]);
   const [events, setEvents] = useState<EventItem[]>([]);
   const [selectedEventId, setSelectedEventId] = useState('all');
@@ -16,12 +18,19 @@ export const EventRegistrations: React.FC = () => {
   const loadData = async () => {
     setLoading(true);
     try {
+      // C1 — only this club's events and their registrations.
       const [regs, evs] = await Promise.all([
         dataService.getRegistrations(),
-        dataService.getEvents(),
+        dataService.getAllEventsForManagement(),
       ]);
-      setRegistrations(regs);
-      setEvents(evs);
+      const cid = (user?.club_id || '').toLowerCase();
+      const cname = (user?.club_name || '').toLowerCase();
+      const myEvents = evs.filter((e) =>
+        cid ? (e.club_id || '').toLowerCase() === cid : (e.club_name || '').toLowerCase() === cname
+      );
+      const myEventIds = new Set(myEvents.map((e) => e.id));
+      setRegistrations(regs.filter((r) => myEventIds.has(r.event_id)));
+      setEvents(myEvents);
     } finally {
       setLoading(false);
     }
@@ -29,7 +38,7 @@ export const EventRegistrations: React.FC = () => {
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [user?.club_id, user?.club_name]);
 
   const filtered = registrations.filter((r) => {
     const matchEvent = selectedEventId === 'all' || r.event_id === selectedEventId;
@@ -82,7 +91,7 @@ export const EventRegistrations: React.FC = () => {
               Event Registrations &amp; Participant Queue
             </h1>
             <p className="font-body text-body-md text-light-on-surface-variant">
-              Approve manual-approval registrations, export attendee rosters, and enforce live QR gate check-in without manual check-in overrides.
+              {user?.club_name || 'Your club'} registrations: approve manual-approval entries, export attendee rosters, and enforce live QR gate check-in without manual check-in overrides.
             </p>
           </div>
           <div className="flex items-center gap-sm flex-wrap">

@@ -4,16 +4,10 @@ import { ResponsiveShell } from './ResponsiveShell';
 
 interface AdminLayoutProps {
   children: React.ReactNode;
-  unreadNotifications?: boolean;
 }
 
-export const AdminLayout: React.FC<AdminLayoutProps> = ({
-  children,
-  unreadNotifications = true,
-}) => (
-  <ResponsiveShell sidebar={<AdminSidebar />} unreadNotifications={unreadNotifications}>
-    {children}
-  </ResponsiveShell>
+export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => (
+  <ResponsiveShell sidebar={<AdminSidebar />}>{children}</ResponsiveShell>
 );
 
 export default AdminLayout;

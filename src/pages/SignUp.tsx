@@ -69,8 +69,8 @@ export const SignUp: React.FC = () => {
       } else {
         setErrorMsg(res.error || 'Failed to create student account');
       }
-    } catch (err: any) {
-      setErrorMsg(err.message || 'An error occurred during account creation');
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'An error occurred during account creation');
     } finally {
       setLoading(false);
     }

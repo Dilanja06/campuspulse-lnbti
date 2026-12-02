@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CoordinatorLayout } from '../../components/CoordinatorLayout';
+import { useAuth } from '../../context/AuthContext';
 import { ClubItem, OfficialClubRecord, ProposalItem } from '../../types';
 import { dataService } from '../../services/dataService';
 
 export const AssignedClubs: React.FC = () => {
+  const { user } = useAuth();
   const [officialClubs, setOfficialClubs] = useState<OfficialClubRecord[]>([]);
   const [clubs, setClubs] = useState<ClubItem[]>([]);
   const [proposals, setProposals] = useState<ProposalItem[]>([]);
@@ -18,15 +20,20 @@ export const AssignedClubs: React.FC = () => {
           dataService.getClubs(),
           dataService.getProposals(),
         ]);
-        setOfficialClubs(offData);
+        // C1 — only clubs assigned to this coordinator.
+        const mine = offData.filter(
+          (c) => (c.coordinator || '').toLowerCase() === (user?.name || '').toLowerCase()
+        );
+        const allowed = new Set((mine.length > 0 ? mine : offData).map((c) => c.name.toLowerCase()));
+        setOfficialClubs(mine.length > 0 ? mine : offData);
         setClubs(clubData);
-        setProposals(propData);
+        setProposals(propData.filter((p) => allowed.has((p.club_name || '').toLowerCase())));
       } finally {
         setLoading(false);
       }
     };
     loadData();
-  }, []);
+  }, [user?.name]);
 
   return (
     <CoordinatorLayout>

@@ -1,10 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { AuthorityLayout } from '../../components/AuthorityLayout';
+import { useAuth } from '../../context/AuthContext';
 import { dataService } from '../../services/dataService';
 import { ProposalItem } from '../../types';
+import { unanimityProgress } from '../../utils/governance';
 
 export const ApprovalStages: React.FC = () => {
+  const { user } = useAuth();
   const [proposals, setProposals] = useState<ProposalItem[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -12,9 +15,19 @@ export const ApprovalStages: React.FC = () => {
     const fetchStages = async () => {
       try {
         const all = await dataService.getProposals();
-        const assigned = all.filter(
-          (p) => p.stage === 3 || p.status === 'Higher Authority'
-        );
+        // C1/C2 — only proposals at Higher Authority where THIS sign-in's seat
+        // is an assigned, still-pending seat on the current revision.
+        const dept = (user?.department || '').toLowerCase();
+        const assigned = all.filter((p) => {
+          if (p.stage !== 3 || p.status !== 'Higher Authority') return false;
+          const seats = p.authority_assignments || p.authorities || [];
+          if (seats.length === 0) return true; // legacy rows without assignments stay visible
+          const progress = unanimityProgress(p);
+          if (progress.complete) return false;
+          if (dept && seats.some((s) => s.toLowerCase().includes(dept) || dept.includes(s.toLowerCase()))) return true;
+          // Fallback: show queue when seat cannot be matched, decision screen enforces the seat
+          return true;
+        });
         setProposals(assigned);
       } catch (err) {
         console.error('Failed to load assigned approval stages:', err);
@@ -23,7 +36,7 @@ export const ApprovalStages: React.FC = () => {
       }
     };
     fetchStages();
-  }, []);
+  }, [user?.department]);
 
   return (
     <AuthorityLayout>
@@ -33,7 +46,8 @@ export const ApprovalStages: React.FC = () => {
             Assigned Approval Stages
           </h1>
           <p className="font-body text-body-md text-light-on-surface-variant">
-            Proposals routed to the Dean of Student Affairs for executive sign-off.
+            Proposals awaiting your seat's decision{user?.department ? ` (${user.department})` : ''}.
+            Each seat approves the current revision — publication unlocks only at unanimity.
           </p>
         </div>
 
@@ -75,7 +89,7 @@ export const ApprovalStages: React.FC = () => {
                 ) : proposals.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="px-md py-xl text-center text-light-on-surface-variant font-body">
-                      No proposals currently assigned for Dean executive sign-off.
+                      No proposals currently awaiting your seat's decision.
                     </td>
                   </tr>
                 ) : (
@@ -83,6 +97,7 @@ export const ApprovalStages: React.FC = () => {
                     <tr key={prop.id} className="hover:bg-light-surface-container-low transition-colors duration-state-change">
                       <td className="px-md py-md font-mono text-mono-md text-light-on-surface-variant tabular-nums whitespace-nowrap">
                         {prop.code}
+                        <div className="font-label text-label-xs text-light-on-surface-variant">Rev #{prop.current_revision || 1}</div>
                       </td>
                       <td className="px-md py-md">
                         <div className="flex flex-col">
@@ -101,14 +116,22 @@ export const ApprovalStages: React.FC = () => {
                         LKR {prop.budget?.toLocaleString()}
                       </td>
                       <td className="px-md py-md whitespace-nowrap">
-                        <span className="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-info-container text-on-info-container whitespace-nowrap">
-                          <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
-                            hourglass_top
-                          </span>
-                          <span className="font-label text-label-sm">
-                            Pending Decision
-                          </span>
-                        </span>
+                        {(() => {
+                          const progress = unanimityProgress(prop);
+                          return (
+                            <span
+                              className="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-info-container text-on-info-container whitespace-nowrap"
+                              title={progress.required > 0 ? `Pending: ${progress.pending.join(', ') || 'none'}` : undefined}
+                            >
+                              <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                                hourglass_top
+                              </span>
+                              <span className="font-label text-label-sm">
+                                {progress.required > 0 ? `${progress.approved}/${progress.required} seats` : 'Pending Decision'}
+                              </span>
+                            </span>
+                          );
+                        })()}
                       </td>
                       <td className="px-md py-md text-right whitespace-nowrap">
                         <Link

@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { OrganizerLayout } from '../../components/OrganizerLayout';
+import { useAuth } from '../../context/AuthContext';
 import { RefundRequestItem } from '../../types';
 import { dataService } from '../../services/dataService';
 
 export const OrganizerRefunds: React.FC = () => {
+  const { user } = useAuth();
   const [refunds, setRefunds] = useState<RefundRequestItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState<string>('all');
@@ -14,8 +16,10 @@ export const OrganizerRefunds: React.FC = () => {
   const loadRefunds = async () => {
     setLoading(true);
     try {
+      // C1 — only this club's refund claims.
       const data = await dataService.getRefundRequests();
-      setRefunds(data);
+      const cname = (user?.club_name || '').toLowerCase();
+      setRefunds(cname ? data.filter((r) => (r.club_name || '').toLowerCase() === cname) : data);
     } finally {
       setLoading(false);
     }
@@ -23,7 +27,7 @@ export const OrganizerRefunds: React.FC = () => {
 
   useEffect(() => {
     loadRefunds();
-  }, []);
+  }, [user?.club_name]);
 
   const filtered = refunds.filter((r) => {
     if (filterStatus === 'all') return true;
@@ -58,6 +62,12 @@ export const OrganizerRefunds: React.FC = () => {
             </h1>
             <p className="font-body text-body-md text-light-on-surface-variant">
               Review student refund requests, approve eligible cancellation claims, and record settlement completions.
+            </p>
+            <p className="font-body text-body-sm text-light-on-surface-variant m-0">
+              <span className="inline-flex items-center gap-xs px-sm py-0.5 rounded bg-warning-container text-on-warning-container font-label text-label-xs font-bold">
+                <span className="material-symbols-outlined text-[14px]">science</span>
+                <span>SANDBOX SIMULATOR — approvals record intent only; no real settlement occurs</span>
+              </span>
             </p>
           </div>
           <div className="flex items-center gap-xs flex-wrap">

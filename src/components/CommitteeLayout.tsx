@@ -4,19 +4,14 @@ import { ResponsiveShell } from './ResponsiveShell';
 
 interface CommitteeLayoutProps {
   children: React.ReactNode;
-  unreadNotifications?: boolean;
   onRoleChanged?: () => void;
 }
 
 export const CommitteeLayout: React.FC<CommitteeLayoutProps> = ({
   children,
-  unreadNotifications = true,
   onRoleChanged,
 }) => (
-  <ResponsiveShell
-    sidebar={<CommitteeSidebar onRoleChanged={onRoleChanged} />}
-    unreadNotifications={unreadNotifications}
-  >
+  <ResponsiveShell sidebar={<CommitteeSidebar onRoleChanged={onRoleChanged} />}>
     {children}
   </ResponsiveShell>
 );

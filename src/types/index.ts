@@ -38,6 +38,7 @@ export interface EventItem {
   cancellation_reason?: string;
   proposal_id?: string;
   revision_number?: number;
+  created_at?: string;
 }
 
 export interface RegistrationItem {
@@ -146,6 +147,28 @@ export interface ProposalDocument {
   verified?: boolean;
 }
 
+/** Per-authority decision on a specific proposal revision (Gate 2 unanimity). */
+export interface AuthorityDecision {
+  id: string;
+  proposal_id: string;
+  revision_number: number;
+  authority: string;
+  decision: 'Approved' | 'Rejected';
+  remarks: string;
+  decided_by: string;
+  decided_at: string;
+}
+
+/** Per-coordinator endorsement bound to a specific proposal revision (Gate 1). */
+export interface CoordinatorEndorsementRecord {
+  proposal_id: string;
+  revision_number: number;
+  endorsed_by: string;
+  comment?: string;
+  date: string;
+  routed_authorities: string[];
+}
+
 export interface ProposalItem {
   id: string;
   code: string;
@@ -186,6 +209,27 @@ export interface ProposalItem {
   documents?: ProposalDocument[];
   current_revision?: number;
   authorities?: string[];
+  /** Authorities still required to approve the current revision (derived at endorse time). */
+  authority_assignments?: string[];
+  /** Per-seat decisions on the current revision; unanimity = every assigned seat approved. */
+  authority_decisions?: AuthorityDecision[];
+  /** Coordinator endorsement bound to the current revision (Gate 1). */
+  coordinator_endorsements?: CoordinatorEndorsementRecord[];
+  /** Revision number whose content the published student event mirrors (C4 publish pointer). */
+  published_revision?: number;
+  /** Immutable snapshot of the approved version's content, copied at publish time. Doubts? Read this, not the live event row. */
+  published_snapshot?: {
+    revision_number: number;
+    title: string;
+    description?: string;
+    event_date: string;
+    time: string;
+    venue: string;
+    capacity: number;
+    fee: number;
+    budget: number;
+    image_url?: string;
+  };
   committee_signoffs?: Array<{ name: string; role: string; date: string; status: string }>;
   coordinator_endorsement?: { name: string; by?: string; date: string; comment?: string };
 }
@@ -416,6 +460,8 @@ export interface SystemConfigSettings {
   refund_window_hours: number;
   reward_tokens_per_event: number;
   allow_external_registrations: boolean;
+  /** HMAC secret for signing QR attendance tokens (C5). Admin-set; never shown in UI. */
+  qr_signing_secret?: string;
 }
 
 export interface SupportRequestItem {

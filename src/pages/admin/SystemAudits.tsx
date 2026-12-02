@@ -89,7 +89,13 @@ export const SystemAudits: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-light-outline-variant">
-                {logs.map((log) => (
+                {loading ? (
+                  <tr>
+                    <td colSpan={5} className="px-md py-xl text-center font-body text-body-md text-light-on-surface-variant">
+                      Loading audit records...
+                    </td>
+                  </tr>
+                ) : logs.map((log) => (
                   <tr key={log.id} className="hover:bg-light-surface-container-low/40 transition-colors">
                     <td className="px-md py-md font-mono text-mono-md text-light-on-surface-variant tabular-nums whitespace-nowrap">
                       {log.id}

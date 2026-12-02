@@ -1,13 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { OrganizerLayout } from '../../components/OrganizerLayout';
+import { useAuth } from '../../context/AuthContext';
 import { ClubMemberItem, ClubItem, ClubPostItem } from '../../types';
 import { dataService } from '../../services/dataService';
 
 export const ClubMembers: React.FC = () => {
+  const { user } = useAuth();
   const [members, setMembers] = useState<ClubMemberItem[]>([]);
   const [clubs, setClubs] = useState<ClubItem[]>([]);
   const [posts, setPosts] = useState<ClubPostItem[]>([]);
-  const [selectedClubId, setSelectedClubId] = useState('club-sports');
+  const [selectedClubId, setSelectedClubId] = useState(user?.club_id || 'club-sports');
   const [clubDescription, setClubDescription] = useState('');
   const [postTitle, setPostTitle] = useState('');
   const [postContent, setPostContent] = useState('');
@@ -23,13 +25,16 @@ export const ClubMembers: React.FC = () => {
         dataService.getClubs(),
         dataService.getClubPosts(false),
       ]);
-      setMembers(mList);
-      setClubs(cList);
-      setPosts(pList);
-      const activeClub = cList.find((c) => c.id === selectedClubId) || cList[0];
-      if (activeClub) {
-        setSelectedClubId(activeClub.id);
-        setClubDescription(activeClub.description);
+      // C1 — lock the workspace to the officer's own club (no cross-club picker).
+      const ownId = user?.club_id || selectedClubId;
+      const own = cList.find((c) => c.id === ownId) || cList[0];
+      const lockedId = own?.id || ownId;
+      setClubs(own ? [own] : cList);
+      setMembers(mList.filter((m) => (m.club_id || '').toLowerCase() === (lockedId || '').toLowerCase()));
+      setPosts(pList.filter((p) => (p.club_id || '').toLowerCase() === (lockedId || '').toLowerCase()));
+      if (own) {
+        setSelectedClubId(own.id);
+        setClubDescription(own.description);
       }
     } finally {
       setLoading(false);
@@ -38,13 +43,7 @@ export const ClubMembers: React.FC = () => {
 
   useEffect(() => {
     loadData();
-  }, []);
-
-  const handleClubChange = (clubId: string) => {
-    setSelectedClubId(clubId);
-    const match = clubs.find((c) => c.id === clubId);
-    if (match) setClubDescription(match.description);
-  };
+  }, [user?.club_id]);
 
   const handleApproveMember = async (id: string) => {
     await dataService.approveClubMember(id);
@@ -95,15 +94,9 @@ export const ClubMembers: React.FC = () => {
             </p>
           </div>
 
-          <select
-            value={selectedClubId}
-            onChange={(e) => handleClubChange(e.target.value)}
-            className="px-md py-sm rounded border border-light-outline bg-light-surface-container-lowest font-label text-label-md"
-          >
-            {clubs.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </select>
+          <span className="px-md py-sm rounded border border-light-outline bg-light-surface-container-low font-label text-label-md font-semibold">
+            {user?.club_name || clubs[0]?.name || 'Your Club'}
+          </span>
         </header>
 
         {feedback && (

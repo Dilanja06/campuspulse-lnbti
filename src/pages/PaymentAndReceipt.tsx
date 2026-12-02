@@ -57,7 +57,7 @@ export const PaymentAndReceipt: React.FC = () => {
       } else {
         setStatusBanner({
           type: 'success',
-          text: `Payment settled (${res.transaction?.receipt_no}). Registration confirmed and QR ticket issued!`,
+          text: `Sandbox payment simulated (${res.transaction?.receipt_no}). Registration confirmed and QR ticket issued. No real charge was made.`,
         });
       }
       await loadPayments();
@@ -99,8 +99,13 @@ export const PaymentAndReceipt: React.FC = () => {
               Payments &amp; Official Receipts
             </h1>
             <p className="font-body text-body-md text-light-on-surface-variant m-0">
-              Settle held registration fees via PayHere University Gateway or download receipts and file refunds.
+              Settle held registration fees in the sandbox simulator or download receipts and file refunds.
+              No real money moves here — this is a test-mode checkout for the viva demo.
             </p>
+            <span className="inline-flex w-fit items-center gap-xs px-sm py-0.5 rounded bg-warning-container text-on-warning-container font-label text-label-sm font-bold">
+              <span className="material-symbols-outlined text-[16px]">science</span>
+              <span>SANDBOX SIMULATOR · TEST MODE · NO REAL CHARGE</span>
+            </span>
           </div>
           <Link
             to="/refunds"
@@ -157,7 +162,7 @@ export const PaymentAndReceipt: React.FC = () => {
                     }
                     className="px-lg py-sm rounded bg-light-primary text-light-on-primary font-label text-label-md font-bold border-0 cursor-pointer hover:bg-light-primary-container shrink-0"
                   >
-                    {processingId ? 'Verifying PayHere Hold...' : `Confirm & Pay LKR ${reg.fee}`}
+                    {processingId ? 'Simulating Sandbox Payment...' : `Simulate Pay LKR ${reg.fee} (Test)`}
                   </button>
                 </div>
               ))}

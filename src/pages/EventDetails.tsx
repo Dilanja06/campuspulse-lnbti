@@ -4,7 +4,7 @@ import { AppLayout } from '../components/AppLayout';
 import { StatusChip } from '../components/StatusChip';
 import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
-import { EventItem, RegistrationItem, ClubPostItem } from '../types';
+import { EventItem, RegistrationItem, ClubPostItem, ProposalItem } from '../types';
 import { getEventCoverImage, getEventFlyerImage } from '../utils/eventImages';
 
 export const EventDetails: React.FC = () => {
@@ -13,6 +13,7 @@ export const EventDetails: React.FC = () => {
   const { user } = useAuth();
 
   const [event, setEvent] = useState<EventItem | null>(null);
+  const [proposal, setProposal] = useState<ProposalItem | null>(null);
   const [userRegistration, setUserRegistration] = useState<RegistrationItem | null>(null);
   const [attendees, setAttendees] = useState<RegistrationItem[]>([]);
   const [posts, setPosts] = useState<ClubPostItem[]>([]);
@@ -23,16 +24,16 @@ export const EventDetails: React.FC = () => {
 
   const downloadICS = () => {
     if (!event) return;
-    const cleanDate = (event.start_date || '2026-12-01').replace(/-/g, '');
+    const cleanDate = (shownDate || '2026-12-01').replace(/-/g, '');
     const icsData = [
       'BEGIN:VCALENDAR',
       'VERSION:2.0',
       'PRODID:-//CampusPulse//LNBTI Event Calendar//EN',
       'CALSCALE:GREGORIAN',
       'BEGIN:VEVENT',
-      `SUMMARY:${event.title}`,
-      `DESCRIPTION:${(event.description || '').replace(/\n/g, ' ')}`,
-      `LOCATION:${event.venue}`,
+      `SUMMARY:${shownTitle}`,
+      `DESCRIPTION:${(shownDescription || '').replace(/\n/g, ' ')}`,
+      `LOCATION:${shownVenue}`,
       `DTSTART;VALUE=DATE:${cleanDate}`,
       `ORGANIZER;CN=${event.club_name}:noreply@lnbti.edu.lk`,
       'STATUS:CONFIRMED',
@@ -44,7 +45,7 @@ export const EventDetails: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = window.document.createElement('a');
     a.href = url;
-    a.download = `${event.title.replace(/[^a-zA-Z0-9]/g, '_')}.ics`;
+    a.download = `${shownTitle.replace(/[^a-zA-Z0-9]/g, '_')}.ics`;
     window.document.body.appendChild(a);
     a.click();
     window.document.body.removeChild(a);
@@ -70,6 +71,15 @@ export const EventDetails: React.FC = () => {
           dataService.getClubPosts(false),
         ]);
         setEvent(ev);
+        // C4 — prefer the immutable approved snapshot over the mutable event row.
+        if (ev?.proposal_id) {
+          try {
+            const prop = await dataService.getProposalById(ev.proposal_id);
+            setProposal(prop);
+          } catch {
+            setProposal(null);
+          }
+        }
 
         const activeReg = userRegs.find(
           (r) => r.event_id === id && r.status !== 'cancelled' && r.status !== 'rejected'
@@ -116,6 +126,15 @@ export const EventDetails: React.FC = () => {
 
   const seatsLeft = Math.max(0, event.capacity - event.registered);
   const canRegister = event.status === 'published' && seatsLeft > 0 && !userRegistration;
+  // C4 — approved snapshot is the source of truth for what students read.
+  const approved = proposal?.published_snapshot;
+  const shownTitle = approved?.title || event.title;
+  const shownDescription = approved?.description || event.description;
+  const shownVenue = approved?.venue || event.venue;
+  const shownDate = approved?.event_date || event.start_date;
+  const shownTime = approved?.time || event.time;
+  const shownFee = approved ? approved.fee : event.fee;
+  const shownCapacity = approved?.capacity || event.capacity;
 
   return (
     <AppLayout>
@@ -164,8 +183,14 @@ export const EventDetails: React.FC = () => {
                 )}
               </div>
               <h1 className="font-headline text-headline-lg md:text-display-sm font-bold m-0 text-white">
-                {event.title}
+                {shownTitle}
               </h1>
+              {approved && (
+                <span className="mt-xs inline-flex w-fit items-center gap-xs px-sm py-0.5 rounded bg-white/15 border border-white/25 font-label text-label-xs font-semibold text-white">
+                  <span className="material-symbols-outlined text-[14px]">verified</span>
+                  <span>Approved content · {proposal?.code} rev #{approved.revision_number}</span>
+                </span>
+              )}
             </div>
           </div>
 
@@ -230,7 +255,7 @@ export const EventDetails: React.FC = () => {
                   to={`/events/${event.id}/register`}
                   className="px-lg py-sm rounded bg-light-primary text-light-on-primary font-label text-label-lg font-semibold no-underline hover:bg-light-primary-container"
                 >
-                  Register Now · {event.fee > 0 ? `LKR ${event.fee}` : 'Free'}
+                  Register Now · {shownFee > 0 ? `LKR ${shownFee}` : 'Free'}
                 </Link>
               ) : event.status === 'published' && seatsLeft === 0 ? (
                 joinedWaitlist ? (
@@ -270,7 +295,7 @@ export const EventDetails: React.FC = () => {
                       About This Event
                     </h2>
                     <p className="font-body text-body-md text-light-on-surface-variant m-0 leading-relaxed">
-                      {event.description}
+                      {shownDescription}
                     </p>
                   </section>
 
@@ -377,15 +402,15 @@ export const EventDetails: React.FC = () => {
               <dl className="flex flex-col gap-sm text-body-md m-0">
                 <div className="flex justify-between">
                   <dt className="text-light-on-surface-variant">Date</dt>
-                  <dd className="font-semibold m-0">{event.start_date}</dd>
+                  <dd className="font-semibold m-0">{shownDate}</dd>
                 </div>
                 <div className="flex justify-between">
                   <dt className="text-light-on-surface-variant">Time</dt>
-                  <dd className="font-semibold m-0">{event.time}</dd>
+                  <dd className="font-semibold m-0">{shownTime}</dd>
                 </div>
                 <div className="flex justify-between">
                   <dt className="text-light-on-surface-variant">Venue</dt>
-                  <dd className="font-semibold m-0 text-right">{event.venue}</dd>
+                  <dd className="font-semibold m-0 text-right">{shownVenue}</dd>
                 </div>
                 <div className="flex justify-between">
                   <dt className="text-light-on-surface-variant">Eligibility</dt>
@@ -393,12 +418,12 @@ export const EventDetails: React.FC = () => {
                 </div>
                 <div className="flex justify-between">
                   <dt className="text-light-on-surface-variant">Seats Remaining</dt>
-                  <dd className="font-semibold m-0 tabular-nums">{seatsLeft} / {event.capacity}</dd>
+                  <dd className="font-semibold m-0 tabular-nums">{seatsLeft} / {shownCapacity}</dd>
                 </div>
                 <div className="flex justify-between pt-sm border-t border-light-outline-variant">
                   <dt className="text-light-on-surface-variant">Fee</dt>
                   <dd className="font-mono font-bold text-light-primary m-0">
-                    {event.fee > 0 ? `LKR ${event.fee.toLocaleString()}` : 'Free'}
+                    {shownFee > 0 ? `LKR ${shownFee.toLocaleString()}` : 'Free'}
                   </dd>
                 </div>
               </dl>

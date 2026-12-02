@@ -1,17 +1,20 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { OrganizerLayout } from '../../components/OrganizerLayout';
+import { useAuth } from '../../context/AuthContext';
 import { ProposalItem, EventItem } from '../../types';
 import { dataService } from '../../services/dataService';
 import { getEventCoverImage } from '../../utils/eventImages';
 
 export const CreateEventProposal: React.FC = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   const [activeStep, setActiveStep] = useState<1 | 2 | 3>(1);
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<'Technical' | 'Sports' | 'Cultural' | 'Academic' | 'Community Service'>('Technical');
-  const [clubId, setClubId] = useState('club-cs');
+  // C1 — proposals are always filed under the officer's own club; no cross-club picker.
+  const clubId = user?.club_id || 'club-sports';
   const todayStr = new Date().toISOString().split('T')[0];
   const [eventDate, setEventDate] = useState('2026-12-15');
   const [time, setTime] = useState('09:00 AM');
@@ -34,11 +37,7 @@ export const CreateEventProposal: React.FC = () => {
   const [uploadingDoc, setUploadingDoc] = useState(false);
 
   const [clubs, setClubs] = useState<{ id: string; name: string }[]>([
-    { id: 'club-cs', name: 'Computer Society (CS)' },
-    { id: 'club-sports', name: 'University Sports Council' },
-    { id: 'club-robotics', name: 'Robotics & Automation Society' },
-    { id: 'club-drama', name: 'Drama & Performing Arts Circle' },
-    { id: 'club-rotaract', name: 'Rotaract Club' },
+    { id: user?.club_id || 'club-sports', name: user?.club_name || 'University Sports Council' },
   ]);
 
   const [showPreview, setShowPreview] = useState(false);
@@ -47,14 +46,18 @@ export const CreateEventProposal: React.FC = () => {
 
   useEffect(() => {
     dataService.getClubs().then((loaded) => {
-      if (loaded.length > 0) {
-        setClubs(loaded.map((c) => ({ id: c.id, name: c.name })));
+      // C1 — restrict to the officer's own club even if the directory lists more.
+      const own = loaded.filter(
+        (c) => c.id === clubId || c.name === (user?.club_name || '')
+      );
+      if (own.length > 0) {
+        setClubs(own.map((c) => ({ id: c.id, name: c.name })));
       }
     });
     dataService.getEvents().then((evs) => {
       setExistingEvents(evs);
     });
-  }, []);
+  }, [clubId, user?.club_name]);
 
   const venueConflict = existingEvents.find(
     (ev) =>
@@ -155,7 +158,7 @@ export const CreateEventProposal: React.FC = () => {
               Create Event Proposal
             </h1>
             <p className="font-body text-body-md text-light-on-surface-variant">
-              Proposals enter Committee Quorum &amp; Coordinator Review prior to Higher Authority sign-off. Events only publish after full approval.
+              {selectedClub} proposals go straight to Lecturer Coordinator review (no committee gate). Events only publish after unanimous authority approval of the exact version.
             </p>
           </div>
           <div className="flex items-center gap-sm">
@@ -228,22 +231,20 @@ export const CreateEventProposal: React.FC = () => {
 
                 <label className="flex flex-col gap-xs">
                   <span className="font-label text-label-md text-light-on-surface font-semibold">Organizing Club</span>
-                  <select
-                    value={clubId}
-                    onChange={(e) => setClubId(e.target.value)}
-                    className="px-md py-sm rounded border border-light-outline bg-light-surface-container-lowest text-light-on-surface font-body text-body-md"
-                  >
-                    {clubs.map((c) => (
-                      <option key={c.id} value={c.id}>{c.name}</option>
-                    ))}
-                  </select>
+                  <span className="px-md py-sm rounded border border-light-outline-variant bg-light-surface-container-low font-body text-body-md font-semibold">
+                    {selectedClub}
+                  </span>
                 </label>
 
                 <label className="flex flex-col gap-xs">
                   <span className="font-label text-label-md text-light-on-surface font-semibold">Category</span>
                   <select
                     value={category}
-                    onChange={(e) => setCategory(e.target.value as any)}
+                    onChange={(e) =>
+                      setCategory(
+                        e.target.value as 'Technical' | 'Sports' | 'Cultural' | 'Academic' | 'Community Service'
+                      )
+                    }
                     className="px-md py-sm rounded border border-light-outline bg-light-surface-container-lowest text-light-on-surface font-body text-body-md"
                   >
                     <option value="Technical">Technical</option>

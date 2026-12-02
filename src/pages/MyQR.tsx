@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
 import { RegistrationItem } from '../types';
 import { generateQRMatrix } from '../utils/qrGenerator';
+import { mintQrToken, qrSigningSecret } from '../utils/qrSigning';
 
 export const MyQR: React.FC = () => {
   const { user } = useAuth();
@@ -13,7 +14,20 @@ export const MyQR: React.FC = () => {
   const [ttlSeconds, setTtlSeconds] = useState(30);
   const [issuedAtMs, setIssuedAtMs] = useState<number>(Date.now());
   const [secondsLeft, setSecondsLeft] = useState<number>(30);
+  const [signedPayload, setSignedPayload] = useState<string>('');
   const [loading, setLoading] = useState(true);
+
+  // C5 — every pass is minted with an HMAC signature + single-use nonce.
+  // Unsigned/legacy payloads are rejected by the gate scanner.
+  const mintPass = async (regCode: string, eventId: string, when: number) => {
+    try {
+      const cfg = await dataService.getSystemConfig();
+      const token = await mintQrToken(regCode, eventId, qrSigningSecret(cfg), when);
+      setSignedPayload(token.payload);
+    } catch {
+      setSignedPayload('');
+    }
+  };
 
   useEffect(() => {
     const loadPasses = async () => {
@@ -24,7 +38,10 @@ export const MyQR: React.FC = () => {
         ]);
         const eligible = regs.filter((r) => r.status === 'confirmed' || r.status === 'checked_in');
         setRegistrations(eligible);
-        if (eligible.length > 0) setSelectedRegId(eligible[0].id);
+        if (eligible.length > 0) {
+          setSelectedRegId(eligible[0].id);
+          await mintPass(eligible[0].reg_code, eligible[0].event_id, Date.now());
+        }
         const ttl = cfg.qr_ttl_seconds || 30;
         setTtlSeconds(ttl);
         setSecondsLeft(ttl);
@@ -47,18 +64,19 @@ export const MyQR: React.FC = () => {
   const activeReg = registrations.find((r) => r.id === selectedRegId) || registrations[0] || null;
   const isExpired = secondsLeft === 0;
 
-  const qrPayload = activeReg
-    ? `CP1|${activeReg.reg_code}|${activeReg.event_id}|${issuedAtMs}`
-    : '';
+  // Signed CP2 payload; empty while minting or once it lapses (forces refresh).
+  const qrPayload = !activeReg || isExpired ? '' : signedPayload;
 
   const matrix = useMemo(() => {
     if (!qrPayload) return [];
     return generateQRMatrix(qrPayload);
   }, [qrPayload]);
 
-  const handleRefreshToken = () => {
-    setIssuedAtMs(Date.now());
+  const handleRefreshToken = async () => {
+    const when = Date.now();
+    setIssuedAtMs(when);
     setSecondsLeft(ttlSeconds);
+    if (activeReg) await mintPass(activeReg.reg_code, activeReg.event_id, when);
   };
 
   return (
@@ -69,7 +87,7 @@ export const MyQR: React.FC = () => {
             Dynamic Student Check-In QR Pass
           </h1>
           <p className="font-body text-body-md text-light-on-surface-variant m-0">
-            Cryptographically time-boxed entry token scanned at venue gates by authorized organizers.
+            Signed, single-use entry token scanned at venue gates by authorized organizers. Each pass expires {ttlSeconds}s after issue and cannot be reused.
           </p>
         </header>
 
@@ -100,9 +118,13 @@ export const MyQR: React.FC = () => {
                 </span>
                 <select
                   value={activeReg.id}
-                  onChange={(e) => {
+                  onChange={async (e) => {
+                    const next = registrations.find((r) => r.id === e.target.value) || activeReg;
                     setSelectedRegId(e.target.value);
-                    handleRefreshToken();
+                    const when = Date.now();
+                    setIssuedAtMs(when);
+                    setSecondsLeft(ttlSeconds);
+                    await mintPass(next.reg_code, next.event_id, when);
                   }}
                   className="px-md py-sm rounded border border-light-outline bg-light-surface-container-lowest font-body text-body-md"
                 >

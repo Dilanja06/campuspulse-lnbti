@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { OrganizerLayout } from '../../components/OrganizerLayout';
+import { useAuth } from '../../context/AuthContext';
 import { EventItem } from '../../types';
 import { dataService } from '../../services/dataService';
 import { getEventCoverImage } from '../../utils/eventImages';
 
 export const ManageEvents: React.FC = () => {
+  const { user } = useAuth();
   const [events, setEvents] = useState<EventItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [editingEvent, setEditingEvent] = useState<EventItem | null>(null);
@@ -13,12 +15,20 @@ export const ManageEvents: React.FC = () => {
   const [editFee, setEditFee] = useState('0');
   const [editVenue, setEditVenue] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
+  const [notice, setNotice] = useState('');
 
   const loadEvents = async () => {
     setLoading(true);
     try {
-      const list = await dataService.getEvents();
-      setEvents(list);
+      // C1/C4 — management view shows all statuses but ONLY this club's events.
+      const list = await dataService.getAllEventsForManagement();
+      const cid = (user?.club_id || '').toLowerCase();
+      const cname = (user?.club_name || '').toLowerCase();
+      setEvents(
+        list.filter((e) =>
+          cid ? (e.club_id || '').toLowerCase() === cid : (e.club_name || '').toLowerCase() === cname
+        )
+      );
     } finally {
       setLoading(false);
     }
@@ -26,7 +36,7 @@ export const ManageEvents: React.FC = () => {
 
   useEffect(() => {
     loadEvents();
-  }, []);
+  }, [user?.club_id, user?.club_name]);
 
   const handleToggleClose = async (ev: EventItem) => {
     if (ev.status === 'cancelled') return;
@@ -39,12 +49,20 @@ export const ManageEvents: React.FC = () => {
     e.preventDefault();
     if (!editingEvent) return;
     setSavingEdit(true);
+    setNotice('');
     try {
-      await dataService.updateEvent(editingEvent.id, {
+      // C4 — only operational fields may change post-publish. Title, date/time,
+      // description and artwork stay frozen to the approved snapshot; to change
+      // those, submit a new proposal revision.
+      const ok = await dataService.updateEvent(editingEvent.id, {
         capacity: Number(editCapacity) || editingEvent.capacity,
         fee: Number(editFee) || 0,
         venue: editVenue.trim() || editingEvent.venue,
       });
+      if (!ok) {
+        setNotice('Update blocked: only capacity, fee and venue may change after publication. Content changes require a new proposal revision.');
+        return;
+      }
       setEditingEvent(null);
       await loadEvents();
     } finally {
@@ -61,7 +79,8 @@ export const ManageEvents: React.FC = () => {
               Manage Published Events
             </h1>
             <p className="font-body text-body-md text-light-on-surface-variant">
-              Control capacity, registration availability, check-in scanners, and official event cancellations.
+              {user?.club_name || 'Your club'} events: control capacity, registration availability, check-in scanners, and official event cancellations.
+              Published content (title, date, description) is frozen to the approved proposal snapshot.
             </p>
           </div>
           <div className="flex items-center gap-sm">
@@ -190,6 +209,12 @@ export const ManageEvents: React.FC = () => {
             })
           )}
         </section>
+
+        {notice && (
+          <p role="alert" className="font-body text-body-md text-light-on-error-container bg-light-error-container px-md py-sm rounded">
+            {notice}
+          </p>
+        )}
 
         {editingEvent && (
           <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-md">

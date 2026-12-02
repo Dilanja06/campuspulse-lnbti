@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { OrganizerLayout } from '../../components/OrganizerLayout';
+import { useAuth } from '../../context/AuthContext';
 import { ProposalItem } from '../../types';
 import { dataService } from '../../services/dataService';
 
 export const ProposalsAndApprovals: React.FC = () => {
+  const { user } = useAuth();
   const [proposals, setProposals] = useState<ProposalItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('All');
@@ -13,7 +15,12 @@ export const ProposalsAndApprovals: React.FC = () => {
   const loadProposals = async () => {
     setLoading(true);
     try {
-      const data = await dataService.getProposals();
+      // C1 — organizers see only their own club's proposals.
+      const data = await dataService.getProposalsScoped({
+        role: 'organizer',
+        clubId: user?.club_id,
+        clubName: user?.club_name,
+      });
       setProposals(data);
     } finally {
       setLoading(false);
@@ -22,11 +29,16 @@ export const ProposalsAndApprovals: React.FC = () => {
 
   useEffect(() => {
     loadProposals();
-  }, []);
+  }, [user?.club_id, user?.club_name]);
 
   const handlePublish = async (prop: ProposalItem) => {
     setBannerMsg(null);
-    const res = await dataService.publishApprovedProposal(prop.id);
+    const res = await dataService.publishApprovedProposal(prop.id, {
+      name: user?.name || 'Organizer',
+      role: 'organizer',
+      club_id: user?.club_id,
+      club_name: user?.club_name,
+    });
     if (res.success && res.event) {
       setBannerMsg({
         type: 'success',
@@ -67,7 +79,8 @@ export const ProposalsAndApprovals: React.FC = () => {
               Event Proposals &amp; Approvals
             </h1>
             <p className="font-body text-body-md text-light-on-surface-variant">
-              Track Committee Quorum, Coordinator Endorsement, Higher Authority sign-offs, revisions, and publication readiness.
+              {user?.club_name || 'Your club'} proposals: coordinator endorsement, per-seat
+              authority approvals, revisions, and publication readiness.
             </p>
           </div>
           <Link

@@ -6,7 +6,14 @@ export const AccountVerification: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, resendVerification, refreshVerificationStatus } = useAuth();
-  const state = location.state as any;
+  interface VerificationLocationState {
+    fullName?: string;
+    identifier?: string;
+    email?: string;
+    faculty?: string;
+    needsVerification?: boolean;
+  }
+  const state = (location.state as VerificationLocationState | null) ?? undefined;
 
   const fullName = state?.fullName || user?.name || 'Student Member';
   const identifier = state?.identifier || user?.student_id || user?.staff_id || 'Pending Roster Match';

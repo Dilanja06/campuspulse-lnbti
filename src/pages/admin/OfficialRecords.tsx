@@ -12,8 +12,8 @@ export const OfficialRecords: React.FC = () => {
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [coordinator, setCoordinator] = useState('Dr. Kavinda Silva');
-  const [committeeStatus, setCommitteeStatus] = useState('Verified Quorum');
-  const [statusVal, setStatusVal] = useState<'Active' | 'Charter Pending'>('Active');
+  const [committeeStatus] = useState('Verified Quorum');
+  const [statusVal] = useState<'Active' | 'Charter Pending'>('Active');
 
   const loadClubs = async () => {
     setLoading(true);

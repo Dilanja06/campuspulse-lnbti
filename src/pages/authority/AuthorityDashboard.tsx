@@ -1,10 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { AuthorityLayout } from '../../components/AuthorityLayout';
+import { useAuth } from '../../context/AuthContext';
 import { dataService } from '../../services/dataService';
 import { ProposalItem, DecisionRecord } from '../../types';
+import { unanimityProgress } from '../../utils/governance';
 
 export const AuthorityDashboard: React.FC = () => {
+  const { user } = useAuth();
   const [proposals, setProposals] = useState<ProposalItem[]>([]);
   const [decisions, setDecisions] = useState<DecisionRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -16,7 +19,9 @@ export const AuthorityDashboard: React.FC = () => {
           dataService.getProposals(),
           dataService.getAuthorityDecisionHistory(),
         ]);
-        setProposals(props);
+        // C1/C2 — dashboard shows only Higher-Authority items; per-seat
+        // filtering happens in the stages queue.
+        setProposals(props.filter((p) => p.status === 'Higher Authority'));
         setDecisions(decs);
       } catch (err) {
         console.error('Failed to load authority dashboard data:', err);
@@ -27,9 +32,15 @@ export const AuthorityDashboard: React.FC = () => {
     loadData();
   }, []);
 
-  const pendingProposals = proposals.filter(
-    (p) => p.stage === 3 || p.status === 'Higher Authority'
-  );
+  const myDept = (user?.department || '').toLowerCase();
+  const pendingProposals = proposals.filter((p) => {
+    if (p.status !== 'Higher Authority') return false;
+    const progress = unanimityProgress(p);
+    if (progress.complete) return false;
+    if (!myDept) return true;
+    const seats = p.authority_assignments || p.authorities || [];
+    return seats.some((s) => s.toLowerCase().includes(myDept) || myDept.includes(s.toLowerCase()));
+  });
 
   const approvedCount = 19 + decisions.filter((d) => d.outcome === 'Approved').length - 2; // base + recent
   const returnedCount = 2 + decisions.filter((d) => d.outcome === 'Returned').length - 1;
@@ -40,10 +51,10 @@ export const AuthorityDashboard: React.FC = () => {
         <div className="flex flex-wrap items-end justify-between gap-md">
           <div className="flex flex-col gap-xs">
             <h1 className="font-headline text-headline-lg text-light-on-surface">
-              Welcome, Prof. Maheshika
+              Welcome, {user?.name?.split(' ')[0] || 'Authority'}
             </h1>
             <p className="font-body text-body-md text-light-on-surface-variant">
-              Review proposals routed by Lecturer Coordinators and record your decision on assigned approval stages.
+              {user?.department ? `${user.department} · ` : ''}Review proposals routed by Lecturer Coordinators and record your seat's decision.
             </p>
           </div>
           <Link
@@ -140,7 +151,7 @@ export const AuthorityDashboard: React.FC = () => {
                 All Stages Signed Off
               </span>
               <span className="font-body text-body-md text-light-on-surface-variant">
-                No pending proposals currently requiring Dean executive review.
+                No pending proposals currently requiring your seat's review.
               </span>
             </div>
           ) : (
@@ -160,7 +171,10 @@ export const AuthorityDashboard: React.FC = () => {
                           hourglass_top
                         </span>
                         <span className="font-label text-label-sm">
-                          Stage 3 · Dean
+                          {(() => {
+                            const pg = unanimityProgress(prop);
+                            return pg.required > 0 ? `Gate 2 · ${pg.approved}/${pg.required} seats` : 'Gate 2 · Awaiting';
+                          })()}
                         </span>
                       </span>
                     </div>
