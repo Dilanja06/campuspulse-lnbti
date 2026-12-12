@@ -90,9 +90,6 @@ export const EventRegistrations: React.FC = () => {
             <h1 className="font-headline text-headline-lg text-light-on-surface font-semibold">
               Event Registrations &amp; Participant Queue
             </h1>
-            <p className="font-body text-body-md text-light-on-surface-variant">
-              {user?.club_name || 'Your club'} registrations: approve manual-approval entries, export attendee rosters, and enforce live QR gate check-in without manual check-in overrides.
-            </p>
           </div>
           <div className="flex items-center gap-sm flex-wrap">
             <Link

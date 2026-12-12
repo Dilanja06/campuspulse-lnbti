@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AdminLayout } from '../../components/AdminLayout';
 import { OfficialClubRecord } from '../../types';
 import { dataService } from '../../services/dataService';
+import { ClubLogo } from '../../components/ClubLogo';
 
 export const OfficialRecords: React.FC = () => {
   const [clubs, setClubs] = useState<OfficialClubRecord[]>([]);
@@ -108,7 +109,10 @@ export const OfficialRecords: React.FC = () => {
                         {c.code}
                       </td>
                       <td className="px-md py-md font-title text-title-md text-light-on-surface font-medium">
-                        {c.name}
+                        <div className="flex items-center gap-sm">
+                          <ClubLogo id={c.id} name={c.name} size="sm" highlighted={false} />
+                          <span>{c.name}</span>
+                        </div>
                       </td>
                       <td className="px-md py-md font-body text-body-md text-light-on-surface-variant">
                         {c.coordinator}

@@ -4,6 +4,8 @@ import { CoordinatorLayout } from '../../components/CoordinatorLayout';
 import { useAuth } from '../../context/AuthContext';
 import { ClubItem, OfficialClubRecord, ProposalItem } from '../../types';
 import { dataService } from '../../services/dataService';
+import { ClubLogo } from '../../components/ClubLogo';
+import { getClubBrand } from '../../utils/clubLogos';
 
 export const AssignedClubs: React.FC = () => {
   const { user } = useAuth();
@@ -52,28 +54,32 @@ export const AssignedClubs: React.FC = () => {
             Loading assigned clubs...
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-lg">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-lg">
             {officialClubs.map((off) => {
               const matchingClub = clubs.find((c) => c.name === off.name);
               const clubProps = proposals.filter((p) => p.club_name === off.name);
               const pendingCount = clubProps.filter((p) => p.status === 'Pending Review').length;
+              const brand = getClubBrand({
+                id: matchingClub?.id || off.id,
+                name: off.name,
+                category: matchingClub?.category,
+                logo_url: matchingClub?.logo_url,
+              });
 
               return (
                 <article
                   key={off.id}
-                  className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md shadow-sm"
+                  className="group bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary rounded-xl overflow-hidden flex flex-col justify-between shadow-sm hover:shadow-md transition-all"
                 >
-                  <div className="flex items-start justify-between gap-md">
-                    <div className="flex flex-col">
-                      <span className="font-mono text-mono-sm text-light-on-surface-variant">
-                        {off.code}
-                      </span>
-                      <h2 className="font-title text-title-lg text-light-on-surface font-semibold">
-                        {off.name}
-                      </h2>
-                    </div>
+                  {/* Highlighted Club Logo Stage */}
+                  <div
+                    className={`relative h-32 bg-gradient-to-br ${brand.bannerGradient} flex items-center justify-center border-b border-light-outline-variant`}
+                  >
+                    <span className="absolute top-3 left-3 px-2 py-0.5 rounded bg-light-surface-container-lowest border border-light-outline-variant font-mono text-[11px] font-semibold text-light-on-surface-variant">
+                      {off.code}
+                    </span>
                     <span
-                      className={`font-label text-label-sm px-sm py-xs rounded-full whitespace-nowrap ${
+                      className={`absolute top-3 right-3 font-label text-[11px] font-semibold px-2.5 py-0.5 rounded-full whitespace-nowrap ${
                         off.status === 'Active'
                           ? 'bg-success-container text-on-success-container'
                           : 'bg-warning-container text-on-warning-container'
@@ -81,39 +87,43 @@ export const AssignedClubs: React.FC = () => {
                     >
                       {off.status}
                     </span>
+                    <ClubLogo
+                      id={matchingClub?.id || off.id}
+                      name={off.name}
+                      category={matchingClub?.category}
+                      logoUrl={matchingClub?.logo_url}
+                      size="lg"
+                      highlighted
+                      className="transition-transform duration-300 ease-out group-hover:scale-105"
+                    />
                   </div>
 
-                  <p className="font-body text-body-md text-light-on-surface-variant line-clamp-2">
-                    {matchingClub?.description || 'Chartered student club overseen by Faculty Coordinator.'}
-                  </p>
-
-                  <div className="grid grid-cols-2 gap-sm pt-sm border-t border-light-outline-variant text-label-sm">
-                    <div className="flex flex-col">
-                      <span className="text-light-on-surface-variant">Committee Status</span>
-                      <span className="font-semibold text-light-on-surface">{off.committee_status}</span>
-                    </div>
-                    <div className="flex flex-col">
-                      <span className="text-light-on-surface-variant">Members</span>
-                      <span className="font-semibold text-light-on-surface tabular-nums">
-                        {matchingClub?.member_count ?? 120}
-                      </span>
-                    </div>
-                    <div className="flex flex-col">
-                      <span className="text-light-on-surface-variant">Faculty Coordinator</span>
-                      <span className="font-semibold text-light-on-surface">{off.coordinator}</span>
-                    </div>
-                    <div className="flex flex-col">
-                      <span className="text-light-on-surface-variant">Pending Proposals</span>
-                      <span className="font-semibold text-light-primary tabular-nums">{pendingCount}</span>
+                  {/* Minimal Body */}
+                  <div className="px-lg pt-md pb-sm text-center flex flex-col items-center gap-1">
+                    <h2 className="font-title text-title-lg text-light-on-surface font-bold m-0 line-clamp-1">
+                      {off.name}
+                    </h2>
+                    <div className="flex items-center justify-center gap-1.5 font-label text-label-sm text-light-on-surface-variant">
+                      <span className="tabular-nums">{matchingClub?.member_count ?? 120} members</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{off.committee_status}</span>
                     </div>
                   </div>
 
-                  <div className="pt-sm flex items-center justify-end border-t border-light-outline-variant">
+                  {/* Clean Action Footer */}
+                  <div className="px-lg py-sm mt-xs flex items-center justify-between border-t border-light-outline-variant">
+                    <span className="font-label text-label-sm text-light-on-surface-variant tabular-nums">
+                      {pendingCount > 0 ? (
+                        <strong className="text-light-primary">{pendingCount} pending</strong>
+                      ) : (
+                        'No pending'
+                      )}
+                    </span>
                     <Link
                       to="/coordinator/proposals"
                       className="font-label text-label-md text-light-primary font-semibold no-underline hover:underline"
                     >
-                      Review Club Proposals ({clubProps.length}) →
+                      Proposals ({clubProps.length}) →
                     </Link>
                   </div>
                 </article>

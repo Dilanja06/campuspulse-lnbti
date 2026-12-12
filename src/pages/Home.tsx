@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
 import { EventItem, RegistrationItem, NotificationItem, ClubItem } from '../types';
 import { getEventCoverImage } from '../utils/eventImages';
+import { formatTimeGreeting } from '../utils/greeting';
 
 export const Home: React.FC = () => {
   const { user } = useAuth();
@@ -51,7 +52,7 @@ export const Home: React.FC = () => {
               Student Portal · {user?.faculty || 'Faculty of Computing & Engineering'}
             </span>
             <h1 className="font-headline text-headline-lg font-bold m-0 text-white">
-              Welcome back, {user?.name || 'Student Member'}
+              {formatTimeGreeting(user?.name, 'Student Member')}
             </h1>
             <p className="font-body text-body-md text-slate-300 m-0">
               Discover university clubs, register for verified campus events, manage ticket holds, and access your dynamic check-in QR passes.

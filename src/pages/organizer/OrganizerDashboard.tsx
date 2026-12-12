@@ -5,6 +5,7 @@ import { EventItem, ProposalItem, RegistrationItem, RefundRequestItem, ClubMembe
 import { dataService } from '../../services/dataService';
 import { useAuth } from '../../context/AuthContext';
 import { getEventCoverImage } from '../../utils/eventImages';
+import { formatTimeGreeting } from '../../utils/greeting';
 
 export const OrganizerDashboard: React.FC = () => {
   const { user } = useAuth();
@@ -61,7 +62,7 @@ export const OrganizerDashboard: React.FC = () => {
               Club Officer Console
             </h1>
             <p className="font-body text-body-md text-light-on-surface-variant">
-              Welcome, {user?.name || 'Club Officer'} · {user?.club_name || 'Your club'} metrics across proposals, registrations, QR gates, and refunds.
+              {formatTimeGreeting(user?.name, 'Club Officer')}
             </p>
           </div>
           <div className="flex items-center gap-sm flex-wrap">

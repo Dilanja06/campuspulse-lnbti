@@ -62,15 +62,6 @@ export const CoordinatorDashboard: React.FC = () => {
               Faculty oversight, proposal vetting, and Higher Authority routing for {facultyName}.
             </p>
           </div>
-          <div className="flex items-center gap-sm">
-            <Link
-              to="/coordinator/proposals"
-              className="inline-flex items-center gap-xs px-md py-sm rounded bg-light-primary text-light-on-primary font-label text-label-md font-semibold no-underline hover:bg-light-primary-container transition-colors"
-            >
-              <span className="material-symbols-outlined text-[18px]">rate_review</span>
-              <span>Open Review Queue ({pendingReviews.length})</span>
-            </Link>
-          </div>
         </header>
 
         {/* Live Overview Metrics */}

@@ -60,9 +60,6 @@ export const OrganizerRefunds: React.FC = () => {
             <h1 className="font-headline text-headline-lg text-light-on-surface font-semibold">
               Refund Claims &amp; Financial Settlement
             </h1>
-            <p className="font-body text-body-md text-light-on-surface-variant">
-              Review student refund requests, approve eligible cancellation claims, and record settlement completions.
-            </p>
             <p className="font-body text-body-sm text-light-on-surface-variant m-0">
               <span className="inline-flex items-center gap-xs px-sm py-0.5 rounded bg-warning-container text-on-warning-container font-label text-label-xs font-bold">
                 <span className="material-symbols-outlined text-[14px]">science</span>

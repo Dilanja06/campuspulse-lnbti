@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext';
 import { dataService } from '../../services/dataService';
 import { ProposalItem, DecisionRecord } from '../../types';
 import { unanimityProgress } from '../../utils/governance';
+import { formatTimeGreeting } from '../../utils/greeting';
 
 export const AuthorityDashboard: React.FC = () => {
   const { user } = useAuth();
@@ -51,7 +52,7 @@ export const AuthorityDashboard: React.FC = () => {
         <div className="flex flex-wrap items-end justify-between gap-md">
           <div className="flex flex-col gap-xs">
             <h1 className="font-headline text-headline-lg text-light-on-surface">
-              Welcome, {user?.name?.split(' ')[0] || 'Authority'}
+              {formatTimeGreeting(user?.name, 'Authority')}
             </h1>
             <p className="font-body text-body-md text-light-on-surface-variant">
               {user?.department ? `${user.department} · ` : ''}Review proposals routed by Lecturer Coordinators and record your seat's decision.

@@ -74,6 +74,7 @@ export interface ClubItem {
   status: 'Active Member' | 'Following' | 'Application Sent' | 'Not Joined';
   annual_fee: number;
   lead: string;
+  logo_url?: string;
   committee?: Array<{ name: string; role: string }>;
   announcements?: Array<{ title: string; date: string; content: string }>;
 }

@@ -5,6 +5,8 @@ import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
 import { ClubItem, EventItem, ClubPostItem } from '../types';
 import { getEventCoverImage } from '../utils/eventImages';
+import { ClubLogo } from '../components/ClubLogo';
+import { getClubBrand } from '../utils/clubLogos';
 
 export const ClubProfile: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -87,25 +89,39 @@ export const ClubProfile: React.FC = () => {
         </Link>
 
         {/* Club Header Card */}
-        <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-lg md:p-xl shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-lg">
-          <div className="flex flex-col gap-xs max-w-2xl">
-            <div className="flex items-center gap-sm flex-wrap">
-              <span className="font-label text-label-sm text-light-primary font-semibold uppercase">
-                {club.category}
-              </span>
-              <span className="px-sm py-0.5 rounded-full bg-light-surface-container-low text-light-on-surface font-label text-label-sm">
-                {club.status}
-              </span>
-            </div>
-            <h1 className="font-headline text-headline-lg text-light-on-surface font-bold m-0">
-              {club.name}
-            </h1>
-            <p className="font-body text-body-md text-light-on-surface-variant m-0">
-              {club.description}
-            </p>
-            <div className="font-label text-label-md text-light-on-surface-variant pt-xs">
-              Faculty Lead / President: <strong>{club.lead}</strong> · {club.member_count} active members · Annual Dues:{' '}
-              <strong>{club.annual_fee > 0 ? `LKR ${club.annual_fee}` : 'Free'}</strong>
+        <section
+          className={`bg-light-surface-container-lowest bg-gradient-to-r ${
+            getClubBrand(club).bannerGradient
+          } border border-light-outline-variant rounded-xl p-lg md:p-xl shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-lg`}
+        >
+          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-lg max-w-2xl">
+            <ClubLogo
+              id={club.id}
+              name={club.name}
+              category={club.category}
+              logoUrl={club.logo_url}
+              size="xl"
+              highlighted
+            />
+            <div className="flex flex-col gap-xs">
+              <div className="flex items-center gap-sm flex-wrap">
+                <span className="font-label text-label-sm text-light-primary font-semibold uppercase">
+                  {club.category}
+                </span>
+                <span className="px-sm py-0.5 rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-sm">
+                  {club.status}
+                </span>
+              </div>
+              <h1 className="font-headline text-headline-lg text-light-on-surface font-bold m-0">
+                {club.name}
+              </h1>
+              <p className="font-body text-body-md text-light-on-surface-variant m-0">
+                {club.description}
+              </p>
+              <div className="font-label text-label-md text-light-on-surface-variant pt-xs">
+                Lead: <strong>{club.lead}</strong> · {club.member_count} members · Dues:{' '}
+                <strong>{club.annual_fee > 0 ? `LKR ${club.annual_fee}` : 'Free'}</strong>
+              </div>
             </div>
           </div>
 

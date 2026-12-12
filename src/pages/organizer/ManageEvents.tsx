@@ -78,10 +78,6 @@ export const ManageEvents: React.FC = () => {
             <h1 className="font-headline text-headline-lg text-light-on-surface font-semibold">
               Manage Published Events
             </h1>
-            <p className="font-body text-body-md text-light-on-surface-variant">
-              {user?.club_name || 'Your club'} events: control capacity, registration availability, check-in scanners, and official event cancellations.
-              Published content (title, date, description) is frozen to the approved proposal snapshot.
-            </p>
           </div>
           <div className="flex items-center gap-sm">
             <Link

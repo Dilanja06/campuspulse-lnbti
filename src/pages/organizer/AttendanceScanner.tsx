@@ -73,9 +73,6 @@ export const AttendanceScanner: React.FC = () => {
             <h1 className="font-headline text-headline-lg text-light-on-surface font-semibold">
               QR Attendance Scanner &amp; Check-In Logs
             </h1>
-            <p className="font-body text-body-md text-light-on-surface-variant">
-              Strict signed check-in gate: only fresh CampusPulse-signed (CP2) passes with unused nonces are accepted, verified against authorized scanner devices. Manual registration check-in bypass is disabled; legacy and bare-code payloads are rejected.
-            </p>
           </div>
           <span className="inline-flex items-center gap-xs px-md py-xs rounded-full bg-info-container text-on-info-container font-label text-label-sm whitespace-nowrap">
             <span className="material-symbols-outlined text-[16px]">verified_user</span>
