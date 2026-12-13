@@ -5,6 +5,8 @@ import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
 import { ClubItem } from '../types';
 import { ClubLogo } from '../components/ClubLogo';
+import { StatusChip } from '../components/StatusChip';
+import { CardGridSkeleton } from '../components/LoadingSkeleton';
 import { getClubBrand } from '../utils/clubLogos';
 
 export const ClubsDirectory: React.FC = () => {
@@ -58,7 +60,7 @@ export const ClubsDirectory: React.FC = () => {
 
   return (
     <AppLayout>
-      <main className="p-lg md:p-xl max-w-[1400px] w-full mx-auto flex flex-col gap-xl">
+      <main className="p-lg md:p-xl max-w-7xl w-full mx-auto flex flex-col gap-xl">
         <header className="flex flex-col md:flex-row md:items-center justify-between gap-md">
           <div className="flex flex-col gap-xs">
             <h1 className="font-headline text-headline-lg text-light-on-surface font-semibold m-0">
@@ -109,7 +111,7 @@ export const ClubsDirectory: React.FC = () => {
         </div>
 
         {loading ? (
-          <div className="p-xl text-center text-light-on-surface-variant">Loading clubs...</div>
+          <CardGridSkeleton count={6} columns={3} />
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-lg">
             {filtered.map((club) => {
@@ -117,27 +119,18 @@ export const ClubsDirectory: React.FC = () => {
               return (
                 <article
                   key={club.id}
-                  className="group bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary rounded-xl overflow-hidden flex flex-col justify-between shadow-sm hover:shadow-md transition-all"
+                  className="group bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-outline rounded-md overflow-hidden flex flex-col justify-between transition-colors"
                 >
-                  {/* Highlighted Club Logo Showcase */}
+                  {/* Neutral Gallery Logo Stage */}
                   <Link
                     to={`/clubs/${club.id}`}
-                    className={`relative h-36 bg-gradient-to-br ${brand.bannerGradient} flex items-center justify-center no-underline overflow-hidden border-b border-light-outline-variant`}
+                    className="relative h-36 bg-light-surface-container-low flex items-center justify-center no-underline overflow-hidden border-b border-light-outline-variant"
                     aria-label={`Open ${club.name}`}
                   >
-                    <span
-                      className={`absolute top-3 right-3 px-2.5 py-0.5 rounded-full font-label text-[11px] font-semibold ${
-                        club.status === 'Active Member'
-                          ? 'bg-success-container text-on-success-container'
-                          : club.status === 'Application Sent'
-                          ? 'bg-warning-container text-on-warning-container'
-                          : club.status === 'Following'
-                          ? 'bg-info-container text-on-info-container'
-                          : 'bg-light-surface-container-lowest text-light-on-surface-variant border border-light-outline-variant'
-                      }`}
-                    >
-                      {club.status}
-                    </span>
+                    <span aria-hidden="true" className={`absolute top-0 left-0 right-0 h-0.5 ${brand.accentBar}`} />
+                    <div className="absolute top-3 right-3">
+                      <StatusChip label={club.status} status={club.status} />
+                    </div>
 
                     <ClubLogo
                       id={club.id}
@@ -146,7 +139,7 @@ export const ClubsDirectory: React.FC = () => {
                       logoUrl={club.logo_url}
                       size="xl"
                       highlighted
-                      className="transition-transform duration-300 ease-out group-hover:scale-105"
+                      className="transition-transform duration-200 ease-out group-hover:scale-[1.03]"
                     />
                   </Link>
 

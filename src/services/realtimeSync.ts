@@ -128,6 +128,11 @@ export function subscribeTopBarRealtime(currentUserId?: string): () => void {
           { event: '*', schema: 'public', table: 'student_roster' },
           () => notifyTopics('admin')
         )
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'system_config' },
+          () => notifyTopics('admin')
+        )
         .subscribe();
     } catch {
       // Fall back gracefully to visibility/interval sync below

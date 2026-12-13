@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { AuthorityLayout } from '../../components/AuthorityLayout';
+import { StatusChip } from '../../components/StatusChip';
+import { TableSkeleton } from '../../components/LoadingSkeleton';
 import { useAuth } from '../../context/AuthContext';
 import { dataService } from '../../services/dataService';
 import { ProposalItem } from '../../types';
@@ -40,7 +42,7 @@ export const ApprovalStages: React.FC = () => {
 
   return (
     <AuthorityLayout>
-      <main className="flex-1 p-xl max-w-[1280px] w-full mx-auto flex flex-col gap-lg">
+      <main className="flex-1 p-xl max-w-7xl w-full mx-auto flex flex-col gap-lg">
         <div className="flex flex-col gap-xs">
           <h1 className="font-headline text-headline-lg text-light-on-surface">
             Assigned Approval Stages
@@ -51,9 +53,12 @@ export const ApprovalStages: React.FC = () => {
           </p>
         </div>
 
+        {loading ? (
+          <TableSkeleton rows={5} columns={6} />
+        ) : (
         <section
           aria-label="Approval stages table"
-          className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden shadow-sm"
+          className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden"
         >
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
@@ -80,13 +85,7 @@ export const ApprovalStages: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-light-outline-variant">
-                {loading ? (
-                  <tr>
-                    <td colSpan={6} className="px-md py-xl text-center text-light-on-surface-variant font-body">
-                      Loading assigned approval stages...
-                    </td>
-                  </tr>
-                ) : proposals.length === 0 ? (
+                {proposals.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="px-md py-xl text-center text-light-on-surface-variant font-body">
                       No proposals currently awaiting your seat's decision.
@@ -119,16 +118,11 @@ export const ApprovalStages: React.FC = () => {
                         {(() => {
                           const progress = unanimityProgress(prop);
                           return (
-                            <span
-                              className="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-info-container text-on-info-container whitespace-nowrap"
-                              title={progress.required > 0 ? `Pending: ${progress.pending.join(', ') || 'none'}` : undefined}
-                            >
-                              <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
-                                hourglass_top
-                              </span>
-                              <span className="font-label text-label-sm">
-                                {progress.required > 0 ? `${progress.approved}/${progress.required} seats` : 'Pending Decision'}
-                              </span>
+                            <span title={progress.required > 0 ? `Pending: ${progress.pending.join(', ') || 'none'}` : undefined}>
+                              <StatusChip
+                                label={progress.required > 0 ? `${progress.approved}/${progress.required} seats` : 'Pending decision'}
+                                status="info"
+                              />
                             </span>
                           );
                         })()}
@@ -148,6 +142,7 @@ export const ApprovalStages: React.FC = () => {
             </table>
           </div>
         </section>
+        )}
       </main>
     </AuthorityLayout>
   );

@@ -127,8 +127,11 @@ const RolesPermissions = lazy(() =>
 const MerchantsAndDevices = lazy(() =>
   import('./pages/admin/MerchantsAndDevices').then((m) => ({ default: m.MerchantsAndDevices }))
 );
-const AdminGovernance = lazy(() =>
-  import('./pages/admin/AdminGovernance').then((m) => ({ default: m.AdminGovernance }))
+const StudentRoster = lazy(() =>
+  import('./pages/admin/StudentRoster').then((m) => ({ default: m.StudentRoster }))
+);
+const SystemConfig = lazy(() =>
+  import('./pages/admin/SystemConfig').then((m) => ({ default: m.SystemConfig }))
 );
 const SystemAudits = lazy(() =>
   import('./pages/admin/SystemAudits').then((m) => ({ default: m.SystemAudits }))
@@ -571,10 +574,26 @@ export function App() {
               }
             />
             <Route
+              path="/admin/roster"
+              element={
+                <ProtectedRoute allowedRoles={['admin']}>
+                  <StudentRoster />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/config"
+              element={
+                <ProtectedRoute allowedRoles={['admin']}>
+                  <SystemConfig />
+                </ProtectedRoute>
+              }
+            />
+            <Route
               path="/admin/governance"
               element={
                 <ProtectedRoute allowedRoles={['admin']}>
-                  <AdminGovernance />
+                  <Navigate to="/admin/config" replace />
                 </ProtectedRoute>
               }
             />

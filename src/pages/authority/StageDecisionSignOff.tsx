@@ -4,6 +4,8 @@ import { dataService } from '../../services/dataService';
 import { useAuth } from '../../context/AuthContext';
 import { ProposalItem, ProposalDocument, ProposalRevision } from '../../types';
 import { DocumentViewerModal } from '../../components/DocumentViewerModal';
+import { StatusChip } from '../../components/StatusChip';
+import { ListSkeleton } from '../../components/LoadingSkeleton';
 import { getProposalDocuments } from '../../utils/documentUtils';
 import { unanimityProgress } from '../../utils/governance';
 
@@ -130,15 +132,15 @@ export const StageDecisionSignOff: React.FC = () => {
 
   if (loading) {
     return (
-      <main className="flex-1 p-xl max-w-[1160px] w-full mx-auto flex items-center justify-center">
-        <p className="text-light-on-surface-variant font-body">Loading proposal for sign-off...</p>
+      <main className="flex-1 p-xl max-w-7xl w-full mx-auto">
+        <ListSkeleton rows={4} />
       </main>
     );
   }
 
   if (!proposal) {
     return (
-      <main className="flex-1 p-xl max-w-[1160px] w-full mx-auto flex flex-col gap-md items-center justify-center">
+      <main className="flex-1 p-xl max-w-7xl w-full mx-auto flex flex-col gap-md items-center justify-center">
         <h2 className="font-headline text-headline-sm text-light-on-surface">Proposal Not Found</h2>
         <Link
           to="/authority/stages"
@@ -188,7 +190,7 @@ export const StageDecisionSignOff: React.FC = () => {
         </span>
       </header>
 
-      <main className="flex-1 p-xl max-w-[1160px] w-full mx-auto flex flex-col gap-xl">
+      <main className="flex-1 p-xl max-w-7xl w-full mx-auto flex flex-col gap-xl">
         {assignedSeats.length > 0 && !assignedSeats.some(seatMatchesMe) && (
           <div className="p-md rounded border flex items-center gap-sm bg-warning-container/40 border-warning text-on-warning-container">
             <span className="material-symbols-outlined text-[20px]">visibility</span>
@@ -215,17 +217,10 @@ export const StageDecisionSignOff: React.FC = () => {
 
         <div className="flex flex-col gap-xs">
           <div className="flex flex-wrap items-center gap-sm">
-            <span
-              role="status"
-              className="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-info-container text-on-info-container whitespace-nowrap"
-            >
-              <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
-                verified_user
-              </span>
-              <span className="font-label text-label-sm">
-                Assigned to Dean of Student Affairs
-              </span>
-            </span>
+            <StatusChip
+              label={assignedSeats.length > 0 ? assignedSeats.join(' · ') : 'Higher Authority'}
+              status="info"
+            />
             <span className="font-label text-label-md text-light-on-surface-variant">
               {proposal.club_name}
             </span>
@@ -238,7 +233,7 @@ export const StageDecisionSignOff: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-lg items-start">
           {/* Left: Proposal & Prior Approvals (7 cols) */}
           <div className="lg:col-span-7 flex flex-col gap-lg">
-            <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md shadow-sm">
+            <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md">
               <h2 className="font-headline text-headline-sm text-light-on-surface">
                 Proposal Overview
               </h2>
@@ -283,7 +278,7 @@ export const StageDecisionSignOff: React.FC = () => {
             </section>
 
             {/* Attached Documents for Sign-off Review */}
-            <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md shadow-sm">
+            <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md">
               <div className="flex items-center justify-between gap-md flex-wrap">
                 <div>
                   <h2 className="font-headline text-headline-sm text-light-on-surface m-0 font-semibold">
@@ -353,7 +348,7 @@ export const StageDecisionSignOff: React.FC = () => {
             </section>
 
             {/* Revision Snapshots & Prior Reviewer Feedback */}
-            <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md shadow-sm">
+            <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md">
               <div className="flex items-center justify-between">
                 <h2 className="font-headline text-headline-sm text-light-on-surface m-0 font-semibold">
                   Revision History &amp; Prior Reviewer Feedback
@@ -399,7 +394,7 @@ export const StageDecisionSignOff: React.FC = () => {
               )}
             </section>
 
-            <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md shadow-sm">
+            <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md">
               <h2 className="font-headline text-headline-sm text-light-on-surface">
                 Approval Chain Progress
               </h2>
@@ -438,7 +433,7 @@ export const StageDecisionSignOff: React.FC = () => {
           </div>
 
           {/* Right: Authority Decision Form (5 cols) */}
-          <aside className="lg:col-span-5 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-lg shadow-sm">
+          <aside className="lg:col-span-5 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-lg">
             <h2 className="font-headline text-headline-sm text-light-on-surface">
               Executive Decision
             </h2>

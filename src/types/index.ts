@@ -463,6 +463,7 @@ export interface SystemConfigSettings {
   allow_external_registrations: boolean;
   /** HMAC secret for signing QR attendance tokens (C5). Admin-set; never shown in UI. */
   qr_signing_secret?: string;
+  updated_at?: string;
 }
 
 export interface SupportRequestItem {

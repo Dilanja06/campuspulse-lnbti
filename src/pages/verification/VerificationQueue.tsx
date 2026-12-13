@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { VerificationLayout } from '../../components/VerificationLayout';
+import { StatusChip } from '../../components/StatusChip';
+import { ListSkeleton } from '../../components/LoadingSkeleton';
 import { ExternalVerificationItem } from '../../types';
 import { dataService } from '../../services/dataService';
 
@@ -53,7 +55,7 @@ export const VerificationQueue: React.FC = () => {
 
   return (
     <VerificationLayout>
-      <main className="p-lg md:p-xl max-w-[1400px] w-full mx-auto flex flex-col gap-xl">
+      <main className="p-lg md:p-xl max-w-7xl w-full mx-auto flex flex-col gap-xl">
         <header className="flex flex-col gap-xs">
           <h1 className="font-headline text-headline-lg text-light-on-surface font-semibold m-0">
             {isHistoryRoute ? 'External Verification Audit History' : 'External Evidence Verification Queue'}
@@ -65,8 +67,8 @@ export const VerificationQueue: React.FC = () => {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-lg items-start">
           {/* List Table (7 cols) */}
-          <section className="lg:col-span-7 bg-light-surface-container-lowest border border-light-outline-variant rounded-md shadow-sm overflow-hidden">
-            <div className="px-lg py-md border-b border-light-outline-variant bg-light-surface-container-low/50">
+          <section className="lg:col-span-7 bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden">
+            <div className="px-lg py-md border-b border-light-outline-variant">
               <h2 className="font-headline text-headline-sm font-semibold m-0">
                 {isHistoryRoute ? `Completed Verifications (${displayed.length})` : `Pending Submissions (${displayed.length})`}
               </h2>
@@ -74,7 +76,9 @@ export const VerificationQueue: React.FC = () => {
 
             <div className="divide-y divide-light-outline-variant">
               {loading ? (
-                <div className="p-xl text-center text-light-on-surface-variant">Loading verification submissions...</div>
+                <div className="p-md">
+                  <ListSkeleton rows={4} />
+                </div>
               ) : displayed.length === 0 ? (
                 <div className="p-xl text-center text-light-on-surface-variant">
                   {isHistoryRoute ? 'No historical decisions recorded.' : 'No external clearance evidence awaiting verification.'}
@@ -112,17 +116,7 @@ export const VerificationQueue: React.FC = () => {
                         </span>
                       )}
                     </div>
-                    <span
-                      className={`px-sm py-0.5 rounded-full font-label text-label-sm shrink-0 ${
-                        item.status === 'Verified'
-                          ? 'bg-success-container text-on-success-container'
-                          : item.status === 'Flagged Invalid'
-                          ? 'bg-light-error-container text-light-on-error-container'
-                          : 'bg-warning-container text-on-warning-container'
-                      }`}
-                    >
-                      {item.status}
-                    </span>
+                    <StatusChip label={item.status} status={item.status} className="shrink-0" />
                   </button>
                 ))
               )}
@@ -130,7 +124,7 @@ export const VerificationQueue: React.FC = () => {
           </section>
 
           {/* Inspection Drawer / Panel (5 cols) */}
-          <aside className="lg:col-span-5 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md shadow-sm">
+          <aside className="lg:col-span-5 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md">
             <h2 className="font-headline text-headline-sm text-light-on-surface font-semibold m-0">
               Evidence Inspection Panel
             </h2>

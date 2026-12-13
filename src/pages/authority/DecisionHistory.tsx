@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { AuthorityLayout } from '../../components/AuthorityLayout';
+import { StatusChip } from '../../components/StatusChip';
+import { TableSkeleton } from '../../components/LoadingSkeleton';
 import { dataService } from '../../services/dataService';
 import { DecisionRecord } from '../../types';
 
@@ -23,7 +25,7 @@ export const DecisionHistory: React.FC = () => {
 
   return (
     <AuthorityLayout>
-      <main className="flex-1 p-xl max-w-[1280px] w-full mx-auto flex flex-col gap-lg">
+      <main className="flex-1 p-xl max-w-7xl w-full mx-auto flex flex-col gap-lg">
         <div className="flex flex-col gap-xs">
           <h1 className="font-headline text-headline-lg text-light-on-surface">
             Decision History
@@ -33,9 +35,12 @@ export const DecisionHistory: React.FC = () => {
           </p>
         </div>
 
+        {loading ? (
+          <TableSkeleton rows={5} columns={5} />
+        ) : (
         <section
           aria-label="Decision history table"
-          className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden shadow-sm"
+          className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden"
         >
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
@@ -59,13 +64,7 @@ export const DecisionHistory: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-light-outline-variant">
-                {loading ? (
-                  <tr>
-                    <td colSpan={5} className="px-md py-xl text-center text-light-on-surface-variant font-body">
-                      Loading decision records...
-                    </td>
-                  </tr>
-                ) : history.length === 0 ? (
+                {history.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="px-md py-xl text-center text-light-on-surface-variant font-body">
                       No decision history recorded yet.
@@ -91,20 +90,7 @@ export const DecisionHistory: React.FC = () => {
                         {record.date}
                       </td>
                       <td className="px-md py-md whitespace-nowrap">
-                        <span
-                          role="status"
-                          className={`inline-flex items-center gap-xs px-sm py-xs rounded-full whitespace-nowrap ${
-                            record.outcome === 'Approved'
-                              ? 'bg-success-container text-on-success-container'
-                              : record.outcome === 'Returned'
-                              ? 'bg-warning-container text-on-warning-container'
-                              : 'bg-light-error-container text-light-on-error-container'
-                          }`}
-                        >
-                          <span className="font-label text-label-sm font-semibold">
-                            {record.outcome}
-                          </span>
-                        </span>
+                        <StatusChip label={record.outcome} status={record.outcome} />
                       </td>
                       <td className="px-md py-md font-body text-body-md text-light-on-surface-variant">
                         {record.remarks}
@@ -116,6 +102,7 @@ export const DecisionHistory: React.FC = () => {
             </table>
           </div>
         </section>
+        )}
       </main>
     </AuthorityLayout>
   );

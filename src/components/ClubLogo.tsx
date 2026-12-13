@@ -12,14 +12,14 @@ interface ClubLogoProps {
 }
 
 const SIZE_CLASSES: Record<NonNullable<ClubLogoProps['size']>, { box: string; img: string; text: string }> = {
-  sm: { box: 'w-9 h-9 rounded-lg p-1', img: 'w-full h-full', text: 'text-xs' },
-  md: { box: 'w-12 h-12 rounded-xl p-1.5', img: 'w-full h-full', text: 'text-sm' },
-  lg: { box: 'w-20 h-20 rounded-2xl p-2', img: 'w-full h-full', text: 'text-xl' },
-  xl: { box: 'w-24 h-24 rounded-2xl p-2.5', img: 'w-full h-full', text: 'text-2xl' },
+  sm: { box: 'w-9 h-9 rounded-md p-1', img: 'w-full h-full', text: 'text-xs' },
+  md: { box: 'w-12 h-12 rounded-md p-1.5', img: 'w-full h-full', text: 'text-sm' },
+  lg: { box: 'w-20 h-20 rounded-lg p-2', img: 'w-full h-full', text: 'text-xl' },
+  xl: { box: 'w-24 h-24 rounded-lg p-2.5', img: 'w-full h-full', text: 'text-2xl' },
 };
 
 /**
- * Elevated club logo emblem with highlighted medallion styling and automatic monogram fallback.
+ * Clean club logo emblem on a neutral gallery tile with automatic monogram fallback.
  */
 export const ClubLogo: React.FC<ClubLogoProps> = ({
   id,
@@ -39,7 +39,7 @@ export const ClubLogo: React.FC<ClubLogoProps> = ({
     <div
       className={`relative inline-flex items-center justify-center shrink-0 select-none ${dims.box} ${
         highlighted
-          ? `bg-white dark:bg-slate-900/95 shadow-md ring-2 ${brand.ringColor}`
+          ? 'bg-light-surface-container-lowest border border-light-outline-variant shadow-xs'
           : 'bg-light-surface-container-low border border-light-outline-variant'
       } ${className}`}
     >
@@ -48,11 +48,11 @@ export const ClubLogo: React.FC<ClubLogoProps> = ({
           src={brand.logoSrc!}
           alt={`${name} logo`}
           onError={() => setImgFailed(true)}
-          className={`${dims.img} object-contain drop-shadow-xs`}
+          className={`${dims.img} object-contain`}
         />
       ) : (
         <div
-          className={`w-full h-full rounded-xl bg-gradient-to-br ${brand.fallbackGradient} text-white font-headline font-bold flex items-center justify-center tracking-wide ${dims.text}`}
+          className={`w-full h-full rounded bg-gradient-to-br ${brand.fallbackGradient} text-white font-headline font-bold flex items-center justify-center tracking-wide ${dims.text}`}
           aria-hidden="true"
         >
           {brand.initials}

@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CoordinatorLayout } from '../../components/CoordinatorLayout';
+import { StatusChip } from '../../components/StatusChip';
+import { TableSkeleton } from '../../components/LoadingSkeleton';
 import { useAuth } from '../../context/AuthContext';
 import { dataService } from '../../services/dataService';
 import { ProposalItem } from '../../types';
@@ -57,7 +59,7 @@ export const ProposalReviewQueue: React.FC = () => {
 
   return (
     <CoordinatorLayout>
-      <main className="flex-1 p-xl max-w-[1280px] w-full mx-auto flex flex-col gap-lg">
+      <main className="flex-1 p-xl max-w-7xl w-full mx-auto flex flex-col gap-lg">
         <div className="flex flex-col gap-xs">
           <h1 className="font-headline text-headline-lg text-light-on-surface">
             Proposal Review Queue
@@ -119,7 +121,10 @@ export const ProposalReviewQueue: React.FC = () => {
         </div>
 
         {/* Proposals Table */}
-        <section aria-label="Proposals awaiting review" className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden shadow-sm">
+        {loading ? (
+          <TableSkeleton rows={5} columns={6} />
+        ) : (
+        <section aria-label="Proposals awaiting review" className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
@@ -145,13 +150,7 @@ export const ProposalReviewQueue: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-light-outline-variant">
-                {loading ? (
-                  <tr>
-                    <td colSpan={6} className="px-md py-xl text-center font-body text-body-md text-light-on-surface-variant">
-                      Loading coordinator review queue...
-                    </td>
-                  </tr>
-                ) : currentTabList().map((prop) => (
+                {currentTabList().map((prop) => (
                   <tr key={prop.id} className="hover:bg-light-surface-container-low/40 transition-colors">
                     <td className="px-md py-md font-mono text-mono-md text-light-on-surface-variant tabular-nums whitespace-nowrap">
                       {prop.code}
@@ -165,9 +164,9 @@ export const ProposalReviewQueue: React.FC = () => {
                           {prop.club_name} {prop.comment ? `· ${prop.comment}` : ''}
                         </span>
                         <div className="flex items-center gap-xs mt-1">
-                          <span className="inline-flex items-center gap-xs font-label text-label-xs text-light-primary bg-light-primary-container/20 px-xs py-0.5 rounded">
+                          <span className="inline-flex items-center gap-xs font-label text-label-xs text-light-on-surface-variant">
                             <span className="material-symbols-outlined text-[13px]">attachment</span>
-                            <span>{getProposalDocuments(prop).length} Document{getProposalDocuments(prop).length !== 1 ? 's' : ''} Attached</span>
+                            <span>{getProposalDocuments(prop).length} {getProposalDocuments(prop).length === 1 ? 'file' : 'files'}</span>
                           </span>
                         </div>
                       </div>
@@ -179,34 +178,22 @@ export const ProposalReviewQueue: React.FC = () => {
                       LKR {prop.budget.toLocaleString()}
                     </td>
                     <td className="px-md py-md whitespace-nowrap">
-                      {prop.status === 'Pending Review' ? (
-                        <span className="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-info-container text-on-info-container whitespace-nowrap">
-                          <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
-                            hourglass_top
-                          </span>
-                          <span className="font-label text-label-sm">
-                            Pending Review
-                          </span>
-                        </span>
-                      ) : prop.status === 'Revision Requested' ? (
-                        <span className="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-warning-container text-on-warning-container whitespace-nowrap">
-                          <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
-                            edit_note
-                          </span>
-                          <span className="font-label text-label-sm">
-                            Revision Sent
-                          </span>
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-success-container text-on-success-container whitespace-nowrap">
-                          <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
-                            check_circle
-                          </span>
-                          <span className="font-label text-label-sm">
-                            Endorsed
-                          </span>
-                        </span>
-                      )}
+                      <StatusChip
+                        label={
+                          prop.status === 'Pending Review'
+                            ? 'Pending review'
+                            : prop.status === 'Revision Requested'
+                            ? 'Revision sent'
+                            : 'Endorsed'
+                        }
+                        status={
+                          prop.status === 'Pending Review'
+                            ? 'info'
+                            : prop.status === 'Revision Requested'
+                            ? 'warning'
+                            : 'confirmed'
+                        }
+                      />
                     </td>
                     <td className="px-md py-md text-right whitespace-nowrap">
                       <Link
@@ -234,6 +221,7 @@ export const ProposalReviewQueue: React.FC = () => {
             </table>
           </div>
         </section>
+        )}
       </main>
     </CoordinatorLayout>
   );

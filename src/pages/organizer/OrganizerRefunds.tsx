@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { OrganizerLayout } from '../../components/OrganizerLayout';
+import { StatusChip } from '../../components/StatusChip';
+import { TableSkeleton } from '../../components/LoadingSkeleton';
 import { useAuth } from '../../context/AuthContext';
 import { RefundRequestItem } from '../../types';
 import { dataService } from '../../services/dataService';
@@ -54,7 +56,7 @@ export const OrganizerRefunds: React.FC = () => {
 
   return (
     <OrganizerLayout>
-      <main className="p-lg md:p-xl max-w-[1400px] w-full mx-auto flex flex-col gap-xl">
+      <main className="p-lg md:p-xl max-w-7xl w-full mx-auto flex flex-col gap-xl">
         <header className="flex flex-col md:flex-row md:items-center justify-between gap-md">
           <div className="flex flex-col gap-xs">
             <h1 className="font-headline text-headline-lg text-light-on-surface font-semibold">
@@ -85,7 +87,10 @@ export const OrganizerRefunds: React.FC = () => {
           </div>
         </header>
 
-        <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md shadow-sm overflow-hidden">
+        {loading ? (
+          <TableSkeleton rows={5} columns={6} />
+        ) : (
+        <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
@@ -99,13 +104,7 @@ export const OrganizerRefunds: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-light-outline-variant">
-                {loading ? (
-                  <tr>
-                    <td colSpan={6} className="p-xl text-center text-light-on-surface-variant">
-                      Loading refund queue...
-                    </td>
-                  </tr>
-                ) : filtered.length === 0 ? (
+                {filtered.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="p-xl text-center text-light-on-surface-variant">
                       No refund requests matching filter.
@@ -140,17 +139,7 @@ export const OrganizerRefunds: React.FC = () => {
                         LKR {item.amount.toLocaleString()}
                       </td>
                       <td className="px-md py-md whitespace-nowrap">
-                        <span
-                          className={`inline-flex px-sm py-0.5 rounded-full font-label text-label-sm ${
-                            item.status === 'Completed'
-                              ? 'bg-success-container text-on-success-container'
-                              : item.status === 'Rejected'
-                              ? 'bg-light-error-container text-light-on-error-container'
-                              : 'bg-warning-container text-on-warning-container'
-                          }`}
-                        >
-                          {item.status}
-                        </span>
+                        <StatusChip label={item.status} status={item.status} />
                       </td>
                       <td className="px-md py-md text-right whitespace-nowrap">
                         <button
@@ -171,6 +160,7 @@ export const OrganizerRefunds: React.FC = () => {
             </table>
           </div>
         </section>
+        )}
 
         {selectedRefund && (
           <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-md">

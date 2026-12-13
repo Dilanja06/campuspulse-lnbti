@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { OrganizerLayout } from '../../components/OrganizerLayout';
+import { StatusChip } from '../../components/StatusChip';
+import { TableSkeleton } from '../../components/LoadingSkeleton';
 import { useAuth } from '../../context/AuthContext';
 import { RegistrationItem, EventItem } from '../../types';
 import { dataService } from '../../services/dataService';
@@ -84,7 +86,7 @@ export const EventRegistrations: React.FC = () => {
 
   return (
     <OrganizerLayout>
-      <main className="p-lg md:p-xl max-w-[1400px] w-full mx-auto flex flex-col gap-xl">
+      <main className="p-lg md:p-xl max-w-7xl w-full mx-auto flex flex-col gap-xl">
         <header className="flex flex-col md:flex-row md:items-center justify-between gap-md">
           <div className="flex flex-col gap-xs">
             <h1 className="font-headline text-headline-lg text-light-on-surface font-semibold">
@@ -138,7 +140,10 @@ export const EventRegistrations: React.FC = () => {
           </select>
         </div>
 
-        <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md shadow-sm overflow-hidden">
+        {loading ? (
+          <TableSkeleton rows={6} columns={6} />
+        ) : (
+        <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
@@ -148,13 +153,11 @@ export const EventRegistrations: React.FC = () => {
                   <th className="px-md py-md">Event &amp; Track</th>
                   <th className="px-md py-md">Status</th>
                   <th className="px-md py-md">Attendance</th>
-                  <th className="px-md py-md text-right">Officer Actions</th>
+                  <th className="px-md py-md text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-light-outline-variant">
-                {loading ? (
-                  <tr><td colSpan={6} className="p-xl text-center">Loading registrations...</td></tr>
-                ) : filtered.length === 0 ? (
+                {filtered.length === 0 ? (
                   <tr><td colSpan={6} className="p-xl text-center">No registrations match your filter.</td></tr>
                 ) : (
                   filtered.map((reg) => (
@@ -175,17 +178,10 @@ export const EventRegistrations: React.FC = () => {
                         <div className="font-label text-label-sm text-light-on-surface-variant">{reg.activity || 'Participant'}</div>
                       </td>
                       <td className="px-md py-md whitespace-nowrap">
-                        <span
-                          className={`px-sm py-0.5 rounded-full font-label text-label-sm ${
-                            reg.status === 'confirmed' || reg.status === 'checked_in'
-                              ? 'bg-success-container text-on-success-container'
-                              : reg.status === 'pending' || reg.status === 'payment_pending'
-                              ? 'bg-warning-container text-on-warning-container'
-                              : 'bg-light-error-container text-light-on-error-container'
-                          }`}
-                        >
-                          {reg.status.replace('_', ' ')}
-                        </span>
+                        <StatusChip
+                          label={reg.status === 'checked_in' ? 'Checked in' : reg.status.replace('_', ' ')}
+                          status={reg.status}
+                        />
                       </td>
                       <td className="px-md py-md font-label text-label-sm text-light-on-surface-variant whitespace-nowrap">
                         {reg.check_in_status === 'checked_in'
@@ -223,6 +219,7 @@ export const EventRegistrations: React.FC = () => {
             </table>
           </div>
         </section>
+        )}
 
         {declineTarget && (
           <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-md">

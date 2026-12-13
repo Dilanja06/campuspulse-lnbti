@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { AppLayout } from '../components/AppLayout';
+import { StatusChip } from '../components/StatusChip';
+import { TableSkeleton } from '../components/LoadingSkeleton';
 import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
 import { TransactionItem, RegistrationItem } from '../types';
@@ -92,7 +94,7 @@ export const PaymentAndReceipt: React.FC = () => {
 
   return (
     <AppLayout>
-      <main className="p-lg md:p-xl max-w-[1300px] w-full mx-auto flex flex-col gap-xl">
+      <main className="p-lg md:p-xl max-w-7xl w-full mx-auto flex flex-col gap-xl">
         <header className="flex flex-col md:flex-row md:items-center justify-between gap-md">
           <div className="flex flex-col gap-xs">
             <h1 className="font-headline text-headline-lg text-light-on-surface font-semibold m-0">
@@ -197,10 +199,13 @@ export const PaymentAndReceipt: React.FC = () => {
         )}
 
         {/* Transactions Table */}
-        <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md shadow-sm overflow-hidden">
-          <div className="px-lg py-md border-b border-light-outline-variant bg-light-surface-container-low/50">
+        {loading ? (
+          <TableSkeleton rows={5} columns={6} />
+        ) : (
+        <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden">
+          <div className="px-lg py-md border-b border-light-outline-variant">
             <h2 className="font-headline text-headline-sm text-light-on-surface font-semibold m-0">
-              Payment Receipts &amp; Ledger ({transactions.length})
+              Payment receipts ({transactions.length})
             </h2>
           </div>
 
@@ -217,9 +222,7 @@ export const PaymentAndReceipt: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-light-outline-variant">
-                {loading ? (
-                  <tr><td colSpan={6} className="p-xl text-center">Loading transactions...</td></tr>
-                ) : transactions.length === 0 ? (
+                {transactions.length === 0 ? (
                   <tr><td colSpan={6} className="p-xl text-center">No payment transactions recorded.</td></tr>
                 ) : (
                   transactions.map((tx) => (
@@ -238,19 +241,7 @@ export const PaymentAndReceipt: React.FC = () => {
                         LKR {tx.amount.toLocaleString()}
                       </td>
                       <td className="px-md py-md whitespace-nowrap">
-                        <span
-                          className={`px-sm py-0.5 rounded-full font-label text-label-sm ${
-                            tx.status === 'Successful'
-                              ? 'bg-success-container text-on-success-container'
-                              : tx.status === 'Pending'
-                              ? 'bg-warning-container text-on-warning-container'
-                              : tx.status === 'Refund Completed'
-                              ? 'bg-info-container text-on-info-container'
-                              : 'bg-light-error-container text-light-on-error-container'
-                          }`}
-                        >
-                          {tx.status}
-                        </span>
+                        <StatusChip label={tx.status} status={tx.status} />
                       </td>
                       <td className="px-md py-md text-right whitespace-nowrap">
                         {tx.status === 'Pending' ? (
@@ -284,6 +275,7 @@ export const PaymentAndReceipt: React.FC = () => {
             </table>
           </div>
         </section>
+        )}
 
         {refundTargetTx && (
           <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-md">

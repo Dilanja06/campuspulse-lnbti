@@ -72,7 +72,7 @@ export const ProposalsAndApprovals: React.FC = () => {
 
   return (
     <OrganizerLayout>
-      <main className="p-lg md:p-xl max-w-[1400px] w-full mx-auto flex flex-col gap-xl">
+      <main className="p-lg md:p-xl max-w-7xl w-full mx-auto flex flex-col gap-xl">
         <header className="flex flex-col md:flex-row md:items-center justify-between gap-md">
           <div className="flex flex-col gap-xs">
             <h1 className="font-headline text-headline-lg text-light-on-surface font-semibold">
@@ -124,7 +124,7 @@ export const ProposalsAndApprovals: React.FC = () => {
           ))}
         </div>
 
-        <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md shadow-sm overflow-hidden">
+        <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>

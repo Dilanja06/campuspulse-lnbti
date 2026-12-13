@@ -141,7 +141,7 @@ export const ProposalDetails: React.FC = () => {
   if (loading) {
     return (
       <OrganizerLayout>
-        <main className="p-xl max-w-[1200px] mx-auto text-center text-light-on-surface-variant font-body text-body-md">
+        <main className="p-xl max-w-7xl mx-auto text-center text-light-on-surface-variant font-body text-body-md">
           Loading proposal details...
         </main>
       </OrganizerLayout>
@@ -151,7 +151,7 @@ export const ProposalDetails: React.FC = () => {
   if (!proposal) {
     return (
       <OrganizerLayout>
-        <main className="p-xl max-w-[1000px] mx-auto text-center flex flex-col gap-md">
+        <main className="p-xl max-w-7xl mx-auto text-center flex flex-col gap-md">
           <h1 className="font-headline text-headline-md text-light-on-surface font-semibold">
             Proposal Not Found
           </h1>
@@ -169,7 +169,7 @@ export const ProposalDetails: React.FC = () => {
 
   return (
     <OrganizerLayout>
-      <main className="p-lg md:p-xl max-w-[1300px] w-full mx-auto flex flex-col gap-xl">
+      <main className="p-lg md:p-xl max-w-7xl w-full mx-auto flex flex-col gap-xl">
         {/* Header */}
         <header className="flex flex-col md:flex-row md:items-center justify-between gap-md pb-md border-b border-light-outline-variant">
           <div className="flex flex-col gap-xs">
@@ -261,7 +261,7 @@ export const ProposalDetails: React.FC = () => {
             {editMode ? (
               <form
                 onSubmit={handleResubmit}
-                className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md shadow-sm"
+                className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md"
               >
                 <h2 className="font-headline text-headline-sm text-light-on-surface font-semibold">
                   Revise Proposal (Creating Revision #{(proposal.current_revision || 1) + 1})
@@ -369,7 +369,7 @@ export const ProposalDetails: React.FC = () => {
                 </div>
               </form>
             ) : (
-              <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md shadow-sm">
+              <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md">
                 <h2 className="font-headline text-headline-sm text-light-on-surface font-semibold">
                   Proposal Specification
                 </h2>
@@ -416,7 +416,7 @@ export const ProposalDetails: React.FC = () => {
 
             {/* Attached Documents for Proposal */}
             {proposal && (
-              <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md shadow-sm">
+              <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md">
                 <div className="flex items-center justify-between gap-md flex-wrap">
                   <div>
                     <h2 className="font-headline text-headline-sm text-light-on-surface m-0 font-semibold">
@@ -487,7 +487,7 @@ export const ProposalDetails: React.FC = () => {
             )}
 
             {/* Immutable Revision History (SRS 3-Entity Versioning) */}
-            <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md shadow-sm">
+            <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md">
               <h2 className="font-headline text-headline-sm text-light-on-surface font-semibold">
                 Immutable Proposal Revisions ({revisions.length})
               </h2>
@@ -526,7 +526,7 @@ export const ProposalDetails: React.FC = () => {
           </div>
 
           {/* Right Column: 4-Stage Sign-Off Timeline */}
-          <aside className="lg:col-span-5 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md shadow-sm">
+          <aside className="lg:col-span-5 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md">
             <h2 className="font-headline text-headline-sm text-light-on-surface font-semibold">
               Multi-Stage Approval Timeline
             </h2>
@@ -547,7 +547,7 @@ export const ProposalDetails: React.FC = () => {
               <li className="flex items-start gap-sm">
                 <span
                   className={`material-symbols-outlined text-[20px] mt-0.5 ${
-                    proposal.stage >= 3 || proposal.coordinator_endorsement ? 'text-success' : 'text-info-primary'
+                    proposal.stage >= 3 || proposal.coordinator_endorsement ? 'text-success' : 'text-info'
                   }`}
                 >
                   {proposal.stage >= 3 || proposal.coordinator_endorsement ? 'check_circle' : 'hourglass_top'}
@@ -581,7 +581,7 @@ export const ProposalDetails: React.FC = () => {
                         progress.complete
                           ? 'text-success'
                           : proposal.stage === 3
-                          ? 'text-info-primary'
+                          ? 'text-info'
                           : 'text-light-on-surface-variant'
                       }`}
                     >

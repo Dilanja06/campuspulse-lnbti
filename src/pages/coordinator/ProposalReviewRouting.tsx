@@ -183,7 +183,7 @@ export const ProposalReviewRouting: React.FC = () => {
         </span>
       </div>
 
-      <main className="flex-1 p-xl max-w-[1160px] w-full mx-auto flex flex-col gap-xl">
+      <main className="flex-1 p-xl max-w-7xl w-full mx-auto flex flex-col gap-xl">
         {/* Proposal Header */}
         <div className="flex flex-wrap items-start justify-between gap-md">
           <div className="flex flex-col gap-xs">
@@ -227,7 +227,7 @@ export const ProposalReviewRouting: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-lg items-start">
           {/* Left: Proposal Summary & Committee Sign-offs (7 cols) */}
           <div className="lg:col-span-7 flex flex-col gap-lg">
-            <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md shadow-sm">
+            <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md">
               <h2 className="font-headline text-headline-sm text-light-on-surface">
                 Event &amp; Budget Summary
               </h2>
@@ -271,7 +271,7 @@ export const ProposalReviewRouting: React.FC = () => {
             </section>
 
             {/* Uploaded Documents & Clearances Section */}
-            <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md shadow-sm">
+            <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md">
               <div className="flex items-center justify-between gap-md flex-wrap">
                 <div>
                   <h2 className="font-headline text-headline-sm text-light-on-surface m-0">
@@ -354,7 +354,7 @@ export const ProposalReviewRouting: React.FC = () => {
               </div>
             </section>
 
-            <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md shadow-sm">
+            <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md">
               <h2 className="font-headline text-headline-sm text-light-on-surface">
                 Submitting Club
               </h2>
@@ -385,7 +385,7 @@ export const ProposalReviewRouting: React.FC = () => {
           </div>
 
           {/* Right: Coordinator Decision & Higher Authority Routing (5 cols) */}
-          <aside className="lg:col-span-5 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-lg shadow-sm">
+          <aside className="lg:col-span-5 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-lg">
             <h2 className="font-headline text-headline-sm text-light-on-surface">
               Coordinator Decision
             </h2>

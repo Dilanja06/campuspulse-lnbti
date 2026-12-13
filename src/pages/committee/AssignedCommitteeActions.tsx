@@ -46,7 +46,7 @@ export const AssignedCommitteeActions: React.FC = () => {
 
   return (
     <CommitteeLayout>
-      <main className="flex-1 p-xl max-w-[1280px] w-full mx-auto flex flex-col gap-lg">
+      <main className="flex-1 p-xl max-w-7xl w-full mx-auto flex flex-col gap-lg">
         <div className="flex flex-col gap-xs">
           <h1 className="font-headline text-headline-lg text-light-on-surface">
             Club Proposals
@@ -59,7 +59,7 @@ export const AssignedCommitteeActions: React.FC = () => {
 
         <section
           aria-label="Club proposals tracker"
-          className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden shadow-sm"
+          className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden"
         >
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">

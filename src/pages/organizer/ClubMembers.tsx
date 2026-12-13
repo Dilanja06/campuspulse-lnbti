@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { OrganizerLayout } from '../../components/OrganizerLayout';
+import { StatusChip } from '../../components/StatusChip';
+import { TableSkeleton } from '../../components/LoadingSkeleton';
 import { useAuth } from '../../context/AuthContext';
 import { ClubMemberItem, ClubItem, ClubPostItem } from '../../types';
 import { dataService } from '../../services/dataService';
@@ -83,7 +85,7 @@ export const ClubMembers: React.FC = () => {
 
   return (
     <OrganizerLayout>
-      <main className="p-lg md:p-xl max-w-[1400px] w-full mx-auto flex flex-col gap-xl">
+      <main className="p-lg md:p-xl max-w-7xl w-full mx-auto flex flex-col gap-xl">
         <header className="flex flex-col md:flex-row md:items-center justify-between gap-md">
           <div className="flex flex-col gap-xs">
             <h1 className="font-headline text-headline-lg text-light-on-surface font-semibold">
@@ -107,13 +109,18 @@ export const ClubMembers: React.FC = () => {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-lg items-start">
           {/* Member Directory & Applications (7 cols) */}
-          <section className="lg:col-span-7 bg-light-surface-container-lowest border border-light-outline-variant rounded-md shadow-sm overflow-hidden">
-            <div className="px-lg py-md border-b border-light-outline-variant bg-light-surface-container-low/50">
+          <section className="lg:col-span-7 bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden">
+            <div className="px-lg py-md border-b border-light-outline-variant">
               <h2 className="font-headline text-headline-sm text-light-on-surface font-semibold m-0">
                 Member Roster &amp; Pending Applications ({members.length})
               </h2>
             </div>
 
+            {loading ? (
+              <div className="p-md">
+                <TableSkeleton rows={5} columns={4} />
+              </div>
+            ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
@@ -125,10 +132,7 @@ export const ClubMembers: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-light-outline-variant">
-                  {loading ? (
-                    <tr><td colSpan={4} className="p-lg text-center">Loading members...</td></tr>
-                  ) : (
-                    members.map((m) => (
+                  {members.map((m) => (
                       <tr key={m.id}>
                         <td className="px-md py-sm">
                           <div className="font-title text-title-md text-light-on-surface font-medium">{m.name}</div>
@@ -138,17 +142,7 @@ export const ClubMembers: React.FC = () => {
                           {m.faculty} · {m.role}
                         </td>
                         <td className="px-md py-sm">
-                          <span
-                            className={`px-sm py-0.5 rounded-full font-label text-label-sm ${
-                              m.status === 'Active'
-                                ? 'bg-success-container text-on-success-container'
-                                : m.status === 'Pending'
-                                ? 'bg-warning-container text-on-warning-container'
-                                : 'bg-light-error-container text-light-on-error-container'
-                            }`}
-                          >
-                            {m.status}
-                          </span>
+                          <StatusChip label={m.status} status={m.status} />
                         </td>
                         <td className="px-md py-sm text-right whitespace-nowrap">
                           {m.status === 'Pending' && (
@@ -171,18 +165,18 @@ export const ClubMembers: React.FC = () => {
                           )}
                         </td>
                       </tr>
-                    ))
-                  )}
+                    ))}
                 </tbody>
               </table>
             </div>
+            )}
           </section>
 
           {/* Club Profile Editor & Publish Post (5 cols) */}
           <div className="lg:col-span-5 flex flex-col gap-lg">
             <form
               onSubmit={handleSaveClubProfile}
-              className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md shadow-sm"
+              className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md"
             >
               <h2 className="font-headline text-headline-sm text-light-on-surface font-semibold m-0">
                 Update Club Profile Content
@@ -203,7 +197,7 @@ export const ClubMembers: React.FC = () => {
 
             <form
               onSubmit={handlePublishPost}
-              className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md shadow-sm"
+              className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md"
             >
               <h2 className="font-headline text-headline-sm text-light-on-surface font-semibold m-0">
                 Publish Announcement / Post

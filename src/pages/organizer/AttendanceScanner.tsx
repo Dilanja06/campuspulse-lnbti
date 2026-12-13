@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { OrganizerLayout } from '../../components/OrganizerLayout';
+import { StatusChip } from '../../components/StatusChip';
 import { EventItem, QRScannerDevice, AttendanceScanLog, QRScanOutcome } from '../../types';
 import { dataService } from '../../services/dataService';
 import { isDemoModeEnabled } from '../../context/AuthContext';
@@ -67,7 +68,7 @@ export const AttendanceScanner: React.FC = () => {
 
   return (
     <OrganizerLayout>
-      <main className="p-lg md:p-xl max-w-[1400px] w-full mx-auto flex flex-col gap-xl">
+      <main className="p-lg md:p-xl max-w-7xl w-full mx-auto flex flex-col gap-xl">
         <header className="flex flex-col md:flex-row md:items-center justify-between gap-md">
           <div className="flex flex-col gap-xs">
             <h1 className="font-headline text-headline-lg text-light-on-surface font-semibold">
@@ -82,7 +83,7 @@ export const AttendanceScanner: React.FC = () => {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-lg items-start">
           {/* Scanner Terminal (5 cols) */}
-          <section className="lg:col-span-5 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md shadow-sm">
+          <section className="lg:col-span-5 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md">
             <h2 className="font-headline text-headline-sm text-light-on-surface font-semibold">
               Gate Verification Terminal
             </h2>
@@ -133,7 +134,7 @@ export const AttendanceScanner: React.FC = () => {
               </label>
 
               <p className="font-body text-body-sm text-light-on-surface-variant m-0">
-                Legacy CP1 payloads and bare registration codes are rejected outright — every pass must carry a fresh CampusPulse signature and an unused nonce.
+                Only active signed CampusPulse QR passes are accepted.
               </p>
 
               <button
@@ -214,10 +215,10 @@ export const AttendanceScanner: React.FC = () => {
           </section>
 
           {/* Attendance Scan Audit Logs (7 cols) */}
-          <section className="lg:col-span-7 bg-light-surface-container-lowest border border-light-outline-variant rounded-md shadow-sm overflow-hidden flex flex-col">
-            <div className="px-lg py-md border-b border-light-outline-variant flex items-center justify-between bg-light-surface-container-low/50">
+          <section className="lg:col-span-7 bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden flex flex-col">
+            <div className="px-lg py-md border-b border-light-outline-variant flex items-center justify-between">
               <h2 className="font-headline text-headline-sm text-light-on-surface font-semibold">
-                Scan Telemetry &amp; Attendance Logs ({logs.length})
+                Recent check-ins ({logs.length})
               </h2>
               <button
                 type="button"
@@ -262,11 +263,16 @@ export const AttendanceScanner: React.FC = () => {
                         {log.device_id}
                       </td>
                       <td className="px-md py-sm whitespace-nowrap">
-                        <span
-                          className={`inline-flex px-sm py-0.5 rounded-full font-label text-label-sm border ${outcomeStyle(log.outcome)}`}
-                        >
-                          {log.outcome}
-                        </span>
+                        <StatusChip
+                          label={log.outcome}
+                          status={
+                            log.outcome === 'Verified'
+                              ? 'confirmed'
+                              : log.outcome === 'Already Checked In' || log.outcome === 'Already Used' || log.outcome === 'Expired'
+                              ? 'warning'
+                              : 'error'
+                          }
+                        />
                       </td>
                     </tr>
                   ))}

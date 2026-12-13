@@ -3,6 +3,8 @@ import { AdminLayout } from '../../components/AdminLayout';
 import { OfficialClubRecord } from '../../types';
 import { dataService } from '../../services/dataService';
 import { ClubLogo } from '../../components/ClubLogo';
+import { StatusChip } from '../../components/StatusChip';
+import { TableSkeleton } from '../../components/LoadingSkeleton';
 
 export const OfficialRecords: React.FC = () => {
   const [clubs, setClubs] = useState<OfficialClubRecord[]>([]);
@@ -29,6 +31,18 @@ export const OfficialRecords: React.FC = () => {
   useEffect(() => {
     loadClubs();
   }, []);
+
+  useEffect(() => {
+    if (!showNewModal && !editingClub) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowNewModal(false);
+        setEditingClub(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showNewModal, editingClub]);
 
   const handleCreateClub = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -66,14 +80,14 @@ export const OfficialRecords: React.FC = () => {
 
   return (
     <AdminLayout>
-      <main className="p-lg md:p-xl max-w-[1400px] w-full mx-auto flex flex-col gap-xl">
+      <main className="p-lg md:p-xl max-w-7xl w-full mx-auto flex flex-col gap-xl">
         <header className="flex flex-col md:flex-row md:items-center justify-between gap-md">
           <div className="flex flex-col gap-xs">
             <h1 className="font-headline text-headline-lg text-light-on-surface font-semibold m-0">
-              Official Institutional Club Records
+              Chartered Clubs
             </h1>
             <p className="font-body text-body-md text-light-on-surface-variant m-0">
-              Manage chartered clubs, assign Faculty Coordinators, and activate verified charters.
+              Manage chartered societies, assign faculty coordinators, and activate pending charters.
             </p>
           </div>
           <button
@@ -86,24 +100,24 @@ export const OfficialRecords: React.FC = () => {
           </button>
         </header>
 
-        <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md shadow-sm overflow-hidden">
+        {loading ? (
+          <TableSkeleton rows={6} columns={6} />
+        ) : (
+        <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-light-outline-variant bg-light-surface-container-low/50 text-light-on-surface-variant font-label text-label-sm">
                   <th className="px-md py-md">Code</th>
-                  <th className="px-md py-md">Official Society Name</th>
-                  <th className="px-md py-md">Assigned Coordinator</th>
-                  <th className="px-md py-md">Committee Quorum</th>
-                  <th className="px-md py-md">Charter Status</th>
+                  <th className="px-md py-md">Club name</th>
+                  <th className="px-md py-md">Coordinator</th>
+                  <th className="px-md py-md">Committee</th>
+                  <th className="px-md py-md">Status</th>
                   <th className="px-md py-md text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-light-outline-variant">
-                {loading ? (
-                  <tr><td colSpan={6} className="p-xl text-center">Loading official records...</td></tr>
-                ) : (
-                  clubs.map((c) => (
+                {clubs.map((c) => (
                     <tr key={c.id} className="hover:bg-light-surface-container-low/30">
                       <td className="px-md py-md font-mono text-mono-md text-light-primary font-semibold whitespace-nowrap">
                         {c.code}
@@ -121,15 +135,7 @@ export const OfficialRecords: React.FC = () => {
                         {c.committee_status}
                       </td>
                       <td className="px-md py-md">
-                        <span
-                          className={`px-sm py-0.5 rounded-full font-label text-label-sm ${
-                            c.status === 'Active'
-                              ? 'bg-success-container text-on-success-container'
-                              : 'bg-warning-container text-on-warning-container'
-                          }`}
-                        >
-                          {c.status}
-                        </span>
+                        <StatusChip label={c.status} status={c.status} />
                       </td>
                       <td className="px-md py-md text-right whitespace-nowrap">
                         <div className="inline-flex gap-xs">
@@ -138,7 +144,7 @@ export const OfficialRecords: React.FC = () => {
                             onClick={() => setEditingClub({ ...c })}
                             className="px-sm py-xs rounded border border-light-outline-variant bg-transparent text-light-on-surface font-label text-label-sm cursor-pointer"
                           >
-                            Edit Record
+                            Edit
                           </button>
                           {c.status === 'Charter Pending' && (
                             <button
@@ -152,12 +158,12 @@ export const OfficialRecords: React.FC = () => {
                         </div>
                       </td>
                     </tr>
-                  ))
-                )}
+                  ))}
               </tbody>
             </table>
           </div>
         </section>
+        )}
 
         {showNewModal && (
           <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-md">

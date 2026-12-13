@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CoordinatorLayout } from '../../components/CoordinatorLayout';
+import { ClubLogo } from '../../components/ClubLogo';
+import { StatusChip } from '../../components/StatusChip';
 import { ProposalItem, OfficialClubRecord } from '../../types';
 import { getProposalDocuments } from '../../utils/documentUtils';
 import { dataService } from '../../services/dataService';
 import { useAuth } from '../../context/AuthContext';
+import { formatTimeGreeting } from '../../utils/greeting';
 
 export const CoordinatorDashboard: React.FC = () => {
   const { user } = useAuth();
@@ -19,7 +22,6 @@ export const CoordinatorDashboard: React.FC = () => {
           dataService.getProposals(),
           dataService.getOfficialClubs(),
         ]);
-        // C1 — coordinator sees only their assigned clubs' proposals.
         const mine = clubsData
           .filter((c) => (c.coordinator || '').toLowerCase() === (user?.name || '').toLowerCase())
           .map((c) => c.name.toLowerCase());
@@ -52,133 +54,161 @@ export const CoordinatorDashboard: React.FC = () => {
 
   return (
     <CoordinatorLayout>
-      <main className="p-lg md:p-xl max-w-[1400px] w-full mx-auto flex flex-col gap-xl">
-        <header className="flex flex-col md:flex-row md:items-center justify-between gap-md">
+      <main className="p-lg md:p-xl max-w-7xl w-full mx-auto flex flex-col gap-xl">
+        {/* Clean Editorial Header */}
+        <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-md pb-md border-b border-light-outline-variant">
           <div className="flex flex-col gap-xs">
-            <h1 className="font-headline text-headline-lg text-light-on-surface font-semibold">
-              Coordinator Workspace
+            <span className="font-label text-label-sm text-light-on-surface-variant">
+              Faculty Coordinator · Gate 1 Review
+            </span>
+            <h1 className="font-headline text-headline-lg text-light-on-surface m-0">
+              {formatTimeGreeting(facultyName, 'Coordinator')}
             </h1>
-            <p className="font-body text-body-md text-light-on-surface-variant">
-              Faculty oversight, proposal vetting, and Higher Authority routing for {facultyName}.
-            </p>
           </div>
-        </header>
-
-        {/* Live Overview Metrics */}
-        <section aria-label="Coordinator overview metrics" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-md">
-          <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-xs shadow-sm">
-            <span className="font-label text-label-md text-light-on-surface-variant">Assigned Clubs</span>
-            <span className="font-headline text-display-sm text-light-primary font-bold tabular-nums">
+          <Link
+            to="/coordinator/clubs"
+            className="inline-flex items-center gap-xs px-md py-sm rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-md no-underline hover:bg-light-surface-container-low transition-colors w-fit"
+          >
+            <span>Assigned clubs</span>
+            <span className="font-mono text-mono-xs text-light-on-surface-variant">
               {officialClubs.length}
             </span>
-            <span className="font-label text-label-sm text-light-on-surface-variant">
-              Chartered societies under oversight
-            </span>
+          </Link>
+        </header>
+
+        {/* Compact Segmented Summary Bar */}
+        <section
+          aria-label="Review queue summary"
+          className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-light-outline-variant overflow-hidden"
+        >
+          <div className="px-lg py-md flex items-center justify-between gap-sm">
+            <div className="flex flex-col gap-0.5">
+              <span className="font-label text-label-sm text-light-on-surface-variant">Pending review</span>
+              <span className="font-headline text-headline-md text-light-on-surface tabular-nums">
+                {pendingReviews.length}
+              </span>
+            </div>
+            {pendingReviews.length > 0 && (
+              <span className="w-2 h-2 rounded-full bg-info shrink-0" aria-hidden="true" />
+            )}
           </div>
 
-          <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-xs shadow-sm">
-            <span className="font-label text-label-md text-light-on-surface-variant">Pending Coordinator Review</span>
-            <span className="font-headline text-display-sm text-info-primary font-bold tabular-nums">
-              {pendingReviews.length}
-            </span>
-            <span className="font-label text-label-sm text-on-info-container">
-              Awaiting your endorsement
-            </span>
+          <div className="px-lg py-md flex items-center justify-between gap-sm">
+            <div className="flex flex-col gap-0.5">
+              <span className="font-label text-label-sm text-light-on-surface-variant">Revisions requested</span>
+              <span className="font-headline text-headline-md text-light-on-surface tabular-nums">
+                {revisionRequested.length}
+              </span>
+            </div>
+            <span className="font-label text-label-xs text-light-on-surface-variant">With clubs</span>
           </div>
 
-          <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-xs shadow-sm">
-            <span className="font-label text-label-md text-light-on-surface-variant">Revisions Requested</span>
-            <span className="font-headline text-display-sm text-warning font-bold tabular-nums">
-              {revisionRequested.length}
-            </span>
-            <span className="font-label text-label-sm text-on-warning-container">
-              Returned to club officers
-            </span>
+          <div className="px-lg py-md flex items-center justify-between gap-sm">
+            <div className="flex flex-col gap-0.5">
+              <span className="font-label text-label-sm text-light-on-surface-variant">Routed forward</span>
+              <span className="font-headline text-headline-md text-light-on-surface tabular-nums">
+                {endorsedProposals.length}
+              </span>
+            </div>
+            <span className="font-label text-label-xs text-light-on-surface-variant">Gate 2</span>
           </div>
 
-          <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-xs shadow-sm">
-            <span className="font-label text-label-md text-light-on-surface-variant">Endorsed / Routed Forward</span>
-            <span className="font-headline text-display-sm text-success font-bold tabular-nums">
-              {endorsedProposals.length}
-            </span>
-            <span className="font-label text-label-sm text-on-success-container">
-              Routed to Higher Authority
-            </span>
-          </div>
+          <Link
+            to="/coordinator/clubs"
+            className="px-lg py-md flex items-center justify-between gap-sm no-underline hover:bg-light-surface-container-low/60 transition-colors"
+          >
+            <div className="flex flex-col gap-0.5">
+              <span className="font-label text-label-sm text-light-on-surface-variant">Assigned clubs</span>
+              <span className="font-headline text-headline-md text-light-on-surface tabular-nums">
+                {officialClubs.length}
+              </span>
+            </div>
+            <span className="font-label text-label-xs text-light-primary">View →</span>
+          </Link>
         </section>
 
+        {/* Inbox-First Main Layout */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-lg items-start">
-          {/* Pending Queue Preview */}
-          <section className="lg:col-span-8 bg-light-surface-container-lowest border border-light-outline-variant rounded-md shadow-sm overflow-hidden flex flex-col">
-            <div className="px-lg py-md border-b border-light-outline-variant flex items-center justify-between bg-light-surface-container-low/50">
-              <h2 className="font-headline text-headline-sm text-light-on-surface font-semibold">
-                Proposals Awaiting Coordinator Review
-              </h2>
+          {/* Primary Review Inbox (8 cols) */}
+          <section className="lg:col-span-8 bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden flex flex-col">
+            <div className="px-lg py-md border-b border-light-outline-variant flex items-center justify-between">
+              <div className="flex items-center gap-sm">
+                <h2 className="font-headline text-headline-sm text-light-on-surface m-0">
+                  Awaiting your review
+                </h2>
+                <span className="font-mono text-mono-xs px-2 py-0.5 rounded bg-light-surface-container-low text-light-on-surface-variant tabular-nums">
+                  {pendingReviews.length}
+                </span>
+              </div>
               <Link
                 to="/coordinator/proposals"
                 className="font-label text-label-md text-light-primary no-underline hover:underline"
               >
-                View Full Queue →
+                All proposals →
               </Link>
             </div>
 
             <div className="divide-y divide-light-outline-variant">
               {loading ? (
-                <div className="p-lg text-center text-light-on-surface-variant font-body text-body-md">
+                <div className="p-lg text-center text-light-on-surface-variant font-body text-body-sm">
                   Loading review queue...
                 </div>
               ) : pendingReviews.length === 0 ? (
-                <div className="p-xl text-center text-light-on-surface-variant font-body text-body-md">
-                  No proposals are currently pending Coordinator review.
+                <div className="p-xl text-center flex flex-col items-center gap-xs text-light-on-surface-variant">
+                  <span className="material-symbols-outlined text-[28px] text-success">check_circle</span>
+                  <span className="font-title text-title-sm text-light-on-surface">Inbox clear</span>
+                  <span className="font-body text-body-sm">
+                    No proposals are waiting for coordinator endorsement right now.
+                  </span>
                 </div>
               ) : (
-                pendingReviews.map((prop) => (
-                  <div
-                    key={prop.id}
-                    className="p-lg flex flex-col sm:flex-row sm:items-center justify-between gap-md hover:bg-light-surface-container-low/30 transition-colors"
-                  >
-                    <div className="flex flex-col gap-xs">
-                      <div className="flex items-center gap-sm flex-wrap">
-                        <span className="font-mono text-mono-sm text-light-primary bg-light-primary-container/15 px-sm py-0.5 rounded">
-                          {prop.code}
-                        </span>
-                        <span className="font-label text-label-sm text-on-info-container bg-info-container px-sm py-0.5 rounded-full">
-                          Stage {prop.stage}: Review
-                        </span>
-                        <span className="font-label text-label-sm text-light-on-surface-variant">
-                          Rev #{prop.current_revision || 1}
-                        </span>
-                        <span className="inline-flex items-center gap-xs font-label text-label-xs text-light-primary bg-light-primary-container/20 px-xs py-0.5 rounded">
-                          <span className="material-symbols-outlined text-[13px]">attachment</span>
-                          <span>{getProposalDocuments(prop).length} Attached Docs</span>
-                        </span>
-                      </div>
-                      <h3 className="font-title text-title-md text-light-on-surface font-semibold">
-                        {prop.title}
-                      </h3>
-                      <p className="font-body text-body-md text-light-on-surface-variant">
-                        {prop.club_name} · {prop.event_date} · Budget LKR {prop.budget.toLocaleString()}
-                      </p>
-                    </div>
-
-                    <Link
-                      to={`/coordinator/proposals/${prop.id}/review`}
-                      className="inline-flex items-center justify-center gap-xs px-md py-sm rounded bg-light-primary text-light-on-primary font-label text-label-md font-semibold no-underline hover:bg-light-primary-container shrink-0"
+                pendingReviews.map((prop) => {
+                  const docCount = getProposalDocuments(prop).length;
+                  return (
+                    <div
+                      key={prop.id}
+                      className="px-lg py-md flex flex-col sm:flex-row sm:items-center justify-between gap-md hover:bg-light-surface-container-low/40 transition-colors"
                     >
-                      <span>Review &amp; Route</span>
-                      <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
-                    </Link>
-                  </div>
-                ))
+                      <div className="flex flex-col gap-1 min-w-0">
+                        <div className="flex items-center gap-sm flex-wrap">
+                          <span className="font-mono text-mono-xs text-light-on-surface-variant">
+                            {prop.code} · Rev #{prop.current_revision || 1}
+                          </span>
+                          <StatusChip label="Pending review" status="info" />
+                          {docCount > 0 && (
+                            <span className="inline-flex items-center gap-0.5 font-label text-label-xs text-light-on-surface-variant">
+                              <span className="material-symbols-outlined text-[14px]">attachment</span>
+                              <span>{docCount} {docCount === 1 ? 'file' : 'files'}</span>
+                            </span>
+                          )}
+                        </div>
+                        <h3 className="font-title text-title-md text-light-on-surface m-0">
+                          {prop.title}
+                        </h3>
+                        <p className="font-body text-body-xs text-light-on-surface-variant m-0">
+                          {prop.club_name} · {prop.event_date} · Budget LKR {prop.budget.toLocaleString()}
+                        </p>
+                      </div>
+
+                      <Link
+                        to={`/coordinator/proposals/${prop.id}/review`}
+                        className="inline-flex items-center justify-center gap-xs px-md py-xs rounded bg-light-primary text-light-on-primary font-label text-label-md no-underline hover:bg-light-primary-container shrink-0 self-start sm:self-center transition-colors"
+                      >
+                        <span>Review &amp; route</span>
+                        <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
+                      </Link>
+                    </div>
+                  );
+                })
               )}
             </div>
           </section>
 
-          {/* Assigned Clubs Overview */}
-          <aside className="lg:col-span-4 bg-light-surface-container-lowest border border-light-outline-variant rounded-md shadow-sm overflow-hidden flex flex-col">
-            <div className="px-lg py-md border-b border-light-outline-variant flex items-center justify-between bg-light-surface-container-low/50">
-              <h2 className="font-headline text-headline-sm text-light-on-surface font-semibold">
-                Assigned Clubs
+          {/* Assigned Clubs Sidebar (4 cols) */}
+          <aside className="lg:col-span-4 bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden flex flex-col">
+            <div className="px-lg py-md border-b border-light-outline-variant flex items-center justify-between">
+              <h2 className="font-headline text-headline-sm text-light-on-surface m-0">
+                Assigned clubs
               </h2>
               <Link
                 to="/coordinator/clubs"
@@ -187,26 +217,25 @@ export const CoordinatorDashboard: React.FC = () => {
                 Directory
               </Link>
             </div>
-            <ul className="divide-y divide-light-outline-variant">
+            <ul className="m-0 p-0 list-none divide-y divide-light-outline-variant">
               {officialClubs.map((club) => (
-                <li key={club.id} className="p-md flex items-center justify-between gap-md">
-                  <div className="flex flex-col">
-                    <span className="font-title text-title-md text-light-on-surface font-medium">
-                      {club.name}
-                    </span>
-                    <span className="font-label text-label-sm text-light-on-surface-variant">
-                      {club.code} · {club.coordinator}
-                    </span>
+                <li key={club.id} className="px-lg py-sm flex items-center justify-between gap-sm">
+                  <div className="flex items-center gap-sm min-w-0">
+                    <ClubLogo id={club.id} name={club.name} size="sm" />
+                    <div className="flex flex-col min-w-0">
+                      <span className="font-title text-title-sm text-light-on-surface truncate">
+                        {club.name}
+                      </span>
+                      <span className="font-mono text-mono-xs text-light-on-surface-variant truncate">
+                        {club.code} · {club.coordinator}
+                      </span>
+                    </div>
                   </div>
-                  <span
-                    className={`font-label text-label-sm px-sm py-0.5 rounded-full whitespace-nowrap ${
-                      club.status === 'Active'
-                        ? 'bg-success-container text-on-success-container'
-                        : 'bg-warning-container text-on-warning-container'
-                    }`}
-                  >
-                    {club.status}
-                  </span>
+                  <StatusChip
+                    label={club.status}
+                    status={club.status === 'Active' ? 'active' : 'warning'}
+                    className="shrink-0"
+                  />
                 </li>
               ))}
             </ul>

@@ -213,6 +213,7 @@ export function normalizeSectionRoute(path: string): string {
   if (clean.startsWith('/refunds')) return clean.replace('/refunds', '/refund-status');
   if (clean.startsWith('/coordinator/queue')) return clean.replace('/coordinator/queue', '/coordinator/proposals');
   if (clean.startsWith('/profile')) return clean.replace('/profile', '/my-profile');
+  if (clean.startsWith('/admin/governance')) return clean.replace('/admin/governance', '/admin/config');
   return clean;
 }
 
@@ -239,6 +240,8 @@ export const TRACKED_SECTION_PREFIXES = [
   '/admin/records',
   '/admin/roles',
   '/admin/merchants',
+  '/admin/roster',
+  '/admin/config',
   '/admin/governance',
   '/admin/audits',
 ];

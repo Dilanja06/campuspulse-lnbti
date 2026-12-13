@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { OrganizerLayout } from '../../components/OrganizerLayout';
+import { StatusChip } from '../../components/StatusChip';
+import { CardGridSkeleton } from '../../components/LoadingSkeleton';
 import { useAuth } from '../../context/AuthContext';
 import { EventItem } from '../../types';
 import { dataService } from '../../services/dataService';
@@ -38,6 +40,15 @@ export const ManageEvents: React.FC = () => {
     loadEvents();
   }, [user?.club_id, user?.club_name]);
 
+  useEffect(() => {
+    if (!editingEvent) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setEditingEvent(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editingEvent]);
+
   const handleToggleClose = async (ev: EventItem) => {
     if (ev.status === 'cancelled') return;
     const nextStatus = ev.status === 'published' ? 'closed' : 'published';
@@ -72,7 +83,7 @@ export const ManageEvents: React.FC = () => {
 
   return (
     <OrganizerLayout>
-      <main className="p-lg md:p-xl max-w-[1400px] w-full mx-auto flex flex-col gap-xl">
+      <main className="p-lg md:p-xl max-w-7xl w-full mx-auto flex flex-col gap-xl">
         <header className="flex flex-col md:flex-row md:items-center justify-between gap-md">
           <div className="flex flex-col gap-xs">
             <h1 className="font-headline text-headline-lg text-light-on-surface font-semibold">
@@ -97,44 +108,37 @@ export const ManageEvents: React.FC = () => {
           </div>
         </header>
 
+        {loading ? (
+          <CardGridSkeleton count={6} columns={3} />
+        ) : (
         <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-lg">
-          {loading ? (
-            <div className="col-span-full p-xl text-center text-light-on-surface-variant">Loading events...</div>
-          ) : (
+          {
             events.map((ev) => {
               const fillPct = ev.capacity > 0 ? Math.min(100, Math.round((ev.registered / ev.capacity) * 100)) : 0;
               return (
                 <article
                   key={ev.id}
-                  className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden shadow-sm flex flex-col"
+                  className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden flex flex-col"
                 >
-                  <div className="h-36 relative bg-slate-900 overflow-hidden">
+                  <div className="h-36 relative bg-light-surface-container-low overflow-hidden">
                     <img
                       src={getEventCoverImage(ev)}
                       alt={ev.title}
                       className="w-full h-full object-cover"
                       onError={(e) => {
-                        (e.currentTarget as HTMLImageElement).src = 'https://images.unsplash.com/photo-1523580494863-6f3031224c94?auto=format&fit=crop&w=1200&q=80';
+                        (e.currentTarget as HTMLImageElement).src = '/lnbti-campus-bg.jpg';
                       }}
                     />
-                    <span
-                      className={`absolute top-3 right-3 px-sm py-0.5 rounded-full font-label text-label-sm font-semibold ${
-                        ev.status === 'published'
-                          ? 'bg-success-container text-on-success-container'
-                          : ev.status === 'closed'
-                          ? 'bg-warning-container text-on-warning-container'
-                          : 'bg-light-error-container text-light-on-error-container'
-                      }`}
-                    >
-                      {ev.status.toUpperCase()}
-                    </span>
                   </div>
 
                   <div className="p-lg flex flex-col gap-md flex-1 justify-between">
                     <div className="flex flex-col gap-xs">
-                      <div className="flex items-center justify-between text-label-sm text-light-on-surface-variant">
-                        <span className="font-mono text-light-primary font-semibold">{ev.code}</span>
-                        <span>{ev.start_date}</span>
+                      <div className="flex items-center justify-between gap-xs text-label-sm text-light-on-surface-variant">
+                        <span className="font-mono text-mono-xs text-light-on-surface-variant">{ev.code} · {ev.start_date}</span>
+                        <StatusChip
+                          label={ev.status.charAt(0).toUpperCase() + ev.status.slice(1)}
+                          status={ev.status}
+                        />
                       </div>
                       <h2 className="font-title text-title-lg text-light-on-surface font-semibold m-0">
                         {ev.title}
@@ -202,9 +206,9 @@ export const ManageEvents: React.FC = () => {
                   </div>
                 </article>
               );
-            })
-          )}
+            })}
         </section>
+        )}
 
         {notice && (
           <p role="alert" className="font-body text-body-md text-light-on-error-container bg-light-error-container px-md py-sm rounded">

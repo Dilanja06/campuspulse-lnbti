@@ -102,7 +102,7 @@ export const EventDetails: React.FC = () => {
   if (loading) {
     return (
       <AppLayout>
-        <main className="p-xl max-w-[1100px] mx-auto text-center text-light-on-surface-variant">
+        <main className="p-xl max-w-7xl mx-auto text-center text-light-on-surface-variant">
           Loading event details...
         </main>
       </AppLayout>
@@ -112,7 +112,7 @@ export const EventDetails: React.FC = () => {
   if (!event) {
     return (
       <AppLayout>
-        <main className="p-xl max-w-[900px] mx-auto text-center flex flex-col gap-md">
+        <main className="p-xl max-w-7xl mx-auto text-center flex flex-col gap-md">
           <h1 className="font-headline text-headline-md text-light-on-surface font-semibold">
             Event Edition Not Found
           </h1>
@@ -138,7 +138,7 @@ export const EventDetails: React.FC = () => {
 
   return (
     <AppLayout>
-      <main className="p-lg md:p-xl max-w-[1200px] w-full mx-auto flex flex-col gap-xl">
+      <main className="p-lg md:p-xl max-w-7xl w-full mx-auto flex flex-col gap-xl">
         <div className="flex items-center gap-xs text-label-md text-light-on-surface-variant">
           <button
             type="button"
@@ -160,37 +160,31 @@ export const EventDetails: React.FC = () => {
         )}
 
         {/* Hero Card */}
-        <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg overflow-hidden shadow-sm">
-          <div className="h-56 md:h-72 relative bg-slate-900">
+        <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden">
+          <div className="h-56 md:h-72 relative bg-light-surface-container-low">
             <img
               src={getEventCoverImage(event)}
               alt={event.title}
               className="w-full h-full object-cover"
               onError={(e) => {
-                (e.currentTarget as HTMLImageElement).src = 'https://images.unsplash.com/photo-1523580494863-6f3031224c94?auto=format&fit=crop&w=1200&q=80';
+                (e.currentTarget as HTMLImageElement).src = '/lnbti-campus-bg.jpg';
               }}
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent flex flex-col justify-end p-lg md:p-xl text-white">
+            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent flex flex-col justify-end p-lg md:p-xl text-white">
               <div className="flex items-center gap-sm flex-wrap mb-xs">
-                <span className="px-sm py-0.5 rounded bg-teal-500 text-slate-950 font-label text-label-sm font-bold">
+                <span className="px-sm py-0.5 rounded bg-white/15 text-white border border-white/20 backdrop-blur-sm font-label text-label-sm">
                   {event.category}
                 </span>
-                <span className="font-label text-label-md text-slate-200">{event.club_name}</span>
+                <span className="font-label text-label-md text-white/85">{event.club_name}</span>
                 {event.manual_approval && (
-                  <span className="px-sm py-0.5 rounded bg-amber-400/90 text-slate-950 font-label text-label-sm font-bold">
-                    Organizer Screening Enabled
+                  <span className="px-sm py-0.5 rounded bg-black/50 text-white/90 border border-white/15 backdrop-blur-sm font-label text-label-xs">
+                    Organizer approval required
                   </span>
                 )}
               </div>
               <h1 className="font-headline text-headline-lg md:text-display-sm font-bold m-0 text-white">
                 {shownTitle}
               </h1>
-              {approved && (
-                <span className="mt-xs inline-flex w-fit items-center gap-xs px-sm py-0.5 rounded bg-white/15 border border-white/25 font-label text-label-xs font-semibold text-white">
-                  <span className="material-symbols-outlined text-[14px]">verified</span>
-                  <span>Approved content · {proposal?.code} rev #{approved.revision_number}</span>
-                </span>
-              )}
             </div>
           </div>
 

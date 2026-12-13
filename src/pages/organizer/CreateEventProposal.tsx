@@ -45,6 +45,15 @@ export const CreateEventProposal: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
+    if (!showPreview) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowPreview(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showPreview]);
+
+  useEffect(() => {
     dataService.getClubs().then((loaded) => {
       // C1 — restrict to the officer's own club even if the directory lists more.
       const own = loaded.filter(
@@ -151,7 +160,7 @@ export const CreateEventProposal: React.FC = () => {
 
   return (
     <OrganizerLayout>
-      <main className="p-lg md:p-xl max-w-[1100px] w-full mx-auto flex flex-col gap-xl">
+      <main className="p-lg md:p-xl max-w-4xl w-full mx-auto flex flex-col gap-xl">
         <header className="flex flex-col md:flex-row md:items-center justify-between gap-md">
           <div className="flex flex-col gap-xs">
             <h1 className="font-headline text-headline-lg text-light-on-surface font-semibold">
@@ -209,7 +218,7 @@ export const CreateEventProposal: React.FC = () => {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg md:p-xl flex flex-col gap-lg shadow-sm">
+        <form onSubmit={handleSubmit} className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg md:p-xl flex flex-col gap-lg">
           {activeStep === 1 && (
             <div className="flex flex-col gap-md">
               <h2 className="font-headline text-headline-sm text-light-on-surface font-semibold m-0">

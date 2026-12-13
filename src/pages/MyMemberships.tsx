@@ -5,6 +5,8 @@ import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
 import { ClubItem, ClubMemberItem } from '../types';
 import { ClubLogo } from '../components/ClubLogo';
+import { StatusChip } from '../components/StatusChip';
+import { CardGridSkeleton } from '../components/LoadingSkeleton';
 import { getClubBrand } from '../utils/clubLogos';
 
 export const MyMemberships: React.FC = () => {
@@ -33,7 +35,7 @@ export const MyMemberships: React.FC = () => {
 
   return (
     <AppLayout>
-      <main className="p-lg md:p-xl max-w-[1300px] w-full mx-auto flex flex-col gap-xl">
+      <main className="p-lg md:p-xl max-w-7xl w-full mx-auto flex flex-col gap-xl">
         <header className="flex flex-col md:flex-row md:items-center justify-between gap-md">
           <div className="flex flex-col gap-xs">
             <h1 className="font-headline text-headline-lg text-light-on-surface font-semibold m-0">
@@ -52,7 +54,7 @@ export const MyMemberships: React.FC = () => {
         </header>
 
         {loading ? (
-          <div className="p-xl text-center text-light-on-surface-variant">Loading your memberships...</div>
+          <CardGridSkeleton count={3} columns={3} />
         ) : (
           <div className="flex flex-col gap-xl">
             <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-lg">
@@ -62,22 +64,13 @@ export const MyMemberships: React.FC = () => {
                   <Link
                     key={club.id}
                     to={`/clubs/${club.id}`}
-                    className="group bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary rounded-xl overflow-hidden flex flex-col justify-between shadow-sm hover:shadow-md no-underline transition-all"
+                    className="group bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-outline rounded-md overflow-hidden flex flex-col justify-between no-underline transition-colors"
                   >
-                    <div
-                      className={`relative h-32 bg-gradient-to-br ${brand.bannerGradient} flex items-center justify-center border-b border-light-outline-variant`}
-                    >
-                      <span
-                        className={`absolute top-3 right-3 px-2.5 py-0.5 rounded-full font-label text-[11px] font-semibold ${
-                          club.status === 'Active Member'
-                            ? 'bg-success-container text-on-success-container'
-                            : club.status === 'Application Sent'
-                            ? 'bg-warning-container text-on-warning-container'
-                            : 'bg-info-container text-on-info-container'
-                        }`}
-                      >
-                        {club.status}
-                      </span>
+                    <div className="relative h-32 bg-light-surface-container-low flex items-center justify-center border-b border-light-outline-variant">
+                      <span aria-hidden="true" className={`absolute top-0 left-0 right-0 h-0.5 ${brand.accentBar}`} />
+                      <div className="absolute top-3 right-3">
+                        <StatusChip label={club.status} status={club.status} />
+                      </div>
                       <ClubLogo
                         id={club.id}
                         name={club.name}
@@ -85,7 +78,7 @@ export const MyMemberships: React.FC = () => {
                         logoUrl={club.logo_url}
                         size="lg"
                         highlighted
-                        className="transition-transform duration-300 ease-out group-hover:scale-105"
+                        className="transition-transform duration-200 ease-out group-hover:scale-[1.03]"
                       />
                     </div>
                     <div className="p-md text-center flex flex-col items-center gap-1">
@@ -102,10 +95,10 @@ export const MyMemberships: React.FC = () => {
             </section>
 
             {applications.length > 0 && (
-              <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md shadow-sm overflow-hidden">
-                <div className="px-lg py-md border-b border-light-outline-variant bg-light-surface-container-low">
+              <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden">
+                <div className="px-lg py-md border-b border-light-outline-variant">
                   <h2 className="font-headline text-headline-sm font-semibold m-0">
-                    Submitted Membership Roster Entries
+                    Membership applications
                   </h2>
                 </div>
                 <div className="divide-y divide-light-outline-variant">
@@ -113,7 +106,7 @@ export const MyMemberships: React.FC = () => {
                     const matchedClub = clubs.find((c) => c.id === app.club_id);
                     const clubName = matchedClub?.name || app.club_id;
                     return (
-                      <div key={app.id} className="p-md flex items-center justify-between gap-md">
+                      <div key={app.id} className="px-lg py-md flex items-center justify-between gap-md">
                         <div className="flex items-center gap-sm min-w-0">
                           <ClubLogo
                             id={app.club_id}
@@ -124,15 +117,13 @@ export const MyMemberships: React.FC = () => {
                             highlighted={false}
                           />
                           <div className="min-w-0">
-                            <span className="font-title text-title-md font-semibold block truncate">{clubName}</span>
-                            <span className="block font-label text-label-sm text-light-on-surface-variant">
+                            <span className="font-title text-title-sm block truncate">{clubName}</span>
+                            <span className="block font-label text-label-xs text-light-on-surface-variant">
                               {app.role} · {app.requested_date || 'Recently'}
                             </span>
                           </div>
                         </div>
-                        <span className="px-sm py-0.5 rounded-full bg-light-surface-container-low font-label text-label-sm shrink-0">
-                          {app.status}
-                        </span>
+                        <StatusChip label={app.status} status={app.status} className="shrink-0" />
                       </div>
                     );
                   })}

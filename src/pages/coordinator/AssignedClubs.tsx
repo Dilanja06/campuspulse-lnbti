@@ -5,6 +5,8 @@ import { useAuth } from '../../context/AuthContext';
 import { ClubItem, OfficialClubRecord, ProposalItem } from '../../types';
 import { dataService } from '../../services/dataService';
 import { ClubLogo } from '../../components/ClubLogo';
+import { StatusChip } from '../../components/StatusChip';
+import { CardGridSkeleton } from '../../components/LoadingSkeleton';
 import { getClubBrand } from '../../utils/clubLogos';
 
 export const AssignedClubs: React.FC = () => {
@@ -39,7 +41,7 @@ export const AssignedClubs: React.FC = () => {
 
   return (
     <CoordinatorLayout>
-      <main className="p-lg md:p-xl max-w-[1400px] w-full mx-auto flex flex-col gap-xl">
+      <main className="p-lg md:p-xl max-w-7xl w-full mx-auto flex flex-col gap-xl">
         <header className="flex flex-col gap-xs">
           <h1 className="font-headline text-headline-lg text-light-on-surface font-semibold">
             Assigned Clubs &amp; Societies
@@ -50,9 +52,7 @@ export const AssignedClubs: React.FC = () => {
         </header>
 
         {loading ? (
-          <div className="p-xl text-center text-light-on-surface-variant font-body text-body-md">
-            Loading assigned clubs...
-          </div>
+          <CardGridSkeleton count={6} columns={3} />
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-lg">
             {officialClubs.map((off) => {
@@ -69,24 +69,17 @@ export const AssignedClubs: React.FC = () => {
               return (
                 <article
                   key={off.id}
-                  className="group bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary rounded-xl overflow-hidden flex flex-col justify-between shadow-sm hover:shadow-md transition-all"
+                  className="group bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-outline rounded-md overflow-hidden flex flex-col justify-between transition-colors"
                 >
-                  {/* Highlighted Club Logo Stage */}
-                  <div
-                    className={`relative h-32 bg-gradient-to-br ${brand.bannerGradient} flex items-center justify-center border-b border-light-outline-variant`}
-                  >
-                    <span className="absolute top-3 left-3 px-2 py-0.5 rounded bg-light-surface-container-lowest border border-light-outline-variant font-mono text-[11px] font-semibold text-light-on-surface-variant">
+                  {/* Neutral Gallery Logo Stage */}
+                  <div className="relative h-32 bg-light-surface-container-low flex items-center justify-center border-b border-light-outline-variant">
+                    <span aria-hidden="true" className={`absolute top-0 left-0 right-0 h-0.5 ${brand.accentBar}`} />
+                    <span className="absolute top-3 left-3 px-2 py-0.5 rounded bg-light-surface-container-lowest border border-light-outline-variant font-mono text-mono-xs text-light-on-surface-variant">
                       {off.code}
                     </span>
-                    <span
-                      className={`absolute top-3 right-3 font-label text-[11px] font-semibold px-2.5 py-0.5 rounded-full whitespace-nowrap ${
-                        off.status === 'Active'
-                          ? 'bg-success-container text-on-success-container'
-                          : 'bg-warning-container text-on-warning-container'
-                      }`}
-                    >
-                      {off.status}
-                    </span>
+                    <div className="absolute top-3 right-3">
+                      <StatusChip label={off.status} status={off.status} />
+                    </div>
                     <ClubLogo
                       id={matchingClub?.id || off.id}
                       name={off.name}
@@ -94,7 +87,7 @@ export const AssignedClubs: React.FC = () => {
                       logoUrl={matchingClub?.logo_url}
                       size="lg"
                       highlighted
-                      className="transition-transform duration-300 ease-out group-hover:scale-105"
+                      className="transition-transform duration-200 ease-out group-hover:scale-[1.03]"
                     />
                   </div>
 

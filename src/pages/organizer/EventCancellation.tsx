@@ -69,7 +69,7 @@ export const EventCancellation: React.FC = () => {
 
   return (
     <OrganizerLayout>
-      <main className="p-lg md:p-xl max-w-[900px] w-full mx-auto flex flex-col gap-xl">
+      <main className="p-lg md:p-xl max-w-4xl w-full mx-auto flex flex-col gap-xl">
         <header className="flex flex-col gap-xs">
           <Link
             to="/organizer/events"
@@ -95,7 +95,7 @@ export const EventCancellation: React.FC = () => {
             Event not found.
           </div>
         ) : result ? (
-          <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-xl flex flex-col gap-md shadow-sm">
+          <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-xl flex flex-col gap-md">
             <div className="flex items-center gap-sm text-success">
               <span className="material-symbols-outlined text-[28px]">task_alt</span>
               <h2 className="font-headline text-headline-sm font-semibold m-0">
