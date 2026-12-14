@@ -23,6 +23,59 @@ import { ensureSupabase, recordDbResult, cachedRead, emitChange } from './core';
 import { adminService } from './adminService';
 import { eventsService } from './eventsService';
 
+type GovernanceRpcResult =
+  | { handled: true; ok: boolean; data?: Record<string, unknown>; error?: string }
+  | { handled: false };
+
+/**
+ * Invoke server-side SECURITY DEFINER governance RPCs (installed by supabase_governance_fix.sql).
+ * Direct `proposals` UPDATEs are revoked by RLS for coordinator/authority/verification roles,
+ * so live Supabase sessions MUST go through these RPCs. Falls back cleanly (`handled: false`)
+ * when an RPC isn't installed (e.g. unit test stubs or older schemas).
+ */
+async function tryGovernanceRpc(
+  fnName:
+    | 'governance_endorse'
+    | 'governance_coordinator_decide'
+    | 'governance_authority_decide'
+    | 'governance_publish',
+  params: Record<string, unknown>
+): Promise<GovernanceRpcResult> {
+  if (typeof supabase.rpc !== 'function') return { handled: false };
+  try {
+    const { data, error } = await supabase.rpc(fnName, params);
+    if (error) {
+      const msg = (error.message || '').toLowerCase();
+      if (
+        error.code === 'PGRST202' ||
+        error.code === '42883' ||
+        msg.includes('could not find the function') ||
+        msg.includes('does not exist') ||
+        msg.includes('rpc stubbed')
+      ) {
+        return { handled: false };
+      }
+      recordDbResult(error, `rpc:${fnName}`);
+      return { handled: true, ok: false, error: error.message || `Governance RPC ${fnName} failed.` };
+    }
+
+    recordDbResult(null, `rpc:${fnName}`);
+    const payload = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+    if (payload.success === false) {
+      return {
+        handled: true,
+        ok: false,
+        data: payload,
+        error: typeof payload.error === 'string' ? payload.error : `Action rejected by ${fnName}.`,
+      };
+    }
+    return { handled: true, ok: true, data: payload };
+  } catch (e) {
+    recordDbResult(e, `rpc:${fnName} exception`);
+    return { handled: true, ok: false, error: 'Network error while executing governance RPC.' };
+  }
+}
+
 export const governanceService = {
   // --- PROPOSALS & 3-ENTITY REVISIONS/PUBLICATION ---
   async getProposals(): Promise<ProposalItem[]> {
@@ -447,36 +500,63 @@ export const governanceService = {
     ];
     const nextStageLabel = `Stage 3: awaiting ${seats.length} authorit${seats.length === 1 ? 'y' : 'ies'}`;
 
-    let { error } = await supabase
-      .from('proposals')
-      .update({
-        status: 'Higher Authority',
-        stage: 3,
-        stage_label: nextStageLabel,
-        authorities: seats,
-        authority_assignments: seats,
-        coordinator_endorsement: endorsement,
-        coordinator_endorsements: nextEndorsements,
-        comment,
-      })
-      .eq('id', target.id);
+    // Prefer SECURITY DEFINER RPC (required when RLS revokes direct coordinator writes on proposals)
+    const rpc = await tryGovernanceRpc('governance_endorse', {
+      p_proposal_id: target.id,
+      p_seats: seats,
+      p_comment: comment,
+    });
 
-    if (error && (error.code === 'PGRST204' || error.code === '42703')) {
-      const retry = await supabase
+    if (rpc.handled) {
+      if (!rpc.ok) {
+        console.warn('[CampusPulse Governance] governance_endorse rejected:', rpc.error);
+        return false;
+      }
+    } else {
+      let { data: updatedRows, error } = await supabase
         .from('proposals')
         .update({
           status: 'Higher Authority',
           stage: 3,
           stage_label: nextStageLabel,
           authorities: seats,
+          authority_assignments: seats,
           coordinator_endorsement: endorsement,
+          coordinator_endorsements: nextEndorsements,
           comment,
         })
-        .eq('id', target.id);
-      error = retry.error;
-    }
+        .eq('id', target.id)
+        .select('id');
 
-    if (!recordDbResult(error, 'endorseProposal')) return false;
+      if (error && (error.code === 'PGRST204' || error.code === '42703')) {
+        const retry = await supabase
+          .from('proposals')
+          .update({
+            status: 'Higher Authority',
+            stage: 3,
+            stage_label: nextStageLabel,
+            authorities: seats,
+            coordinator_endorsement: endorsement,
+            comment,
+          })
+          .eq('id', target.id)
+          .select('id');
+        error = retry.error;
+        updatedRows = retry.data;
+      }
+
+      if (!recordDbResult(error, 'endorseProposal')) return false;
+      if (!updatedRows || updatedRows.length === 0) {
+        console.warn('[CampusPulse Governance] endorseProposal updated 0 rows (blocked by RLS).');
+        return false;
+      }
+
+      await adminService.logAuditEvent(
+        `Coordinator Endorsed & Routed: ${target.title || id}`,
+        target.code || id,
+        actorName
+      );
+    }
 
     if (seats.some((a) => a.toLowerCase().includes('external'))) {
       const { data: existingVer } = await supabase
@@ -503,11 +583,6 @@ export const governanceService = {
       }
     }
 
-    await adminService.logAuditEvent(
-      `Coordinator Endorsed & Routed: ${target.title || id}`,
-      target.code || id,
-      actorName
-    );
     await adminService.notifyClubMembers(target, {
       title: `Endorsed: ${target.title}`,
       description: `${actorName} endorsed rev #${rev} and routed it to: ${seats.join(', ')}.`,
@@ -561,17 +636,35 @@ export const governanceService = {
       return false;
     }
 
-    const { error } = await supabase
-      .from('proposals')
-      .update({
-        status: 'Revision Requested',
-        stage: 2,
-        stage_label: 'Corrections Requested by Coordinator',
-        comment,
-      })
-      .eq('id', target.id);
+    const rpc = await tryGovernanceRpc('governance_coordinator_decide', {
+      p_proposal_id: target.id,
+      p_decision: 'Revision Requested',
+      p_comment: comment,
+    });
 
-    if (!recordDbResult(error, 'requestRevisionProposal')) return false;
+    if (rpc.handled) {
+      if (!rpc.ok) {
+        console.warn('[CampusPulse Governance] governance_coordinator_decide (Revision) rejected:', rpc.error);
+        return false;
+      }
+    } else {
+      const { data: updatedRows, error } = await supabase
+        .from('proposals')
+        .update({
+          status: 'Revision Requested',
+          stage: 2,
+          stage_label: 'Corrections Requested by Coordinator',
+          comment,
+        })
+        .eq('id', target.id)
+        .select('id');
+
+      if (!recordDbResult(error, 'requestRevisionProposal')) return false;
+      if (!updatedRows || updatedRows.length === 0) {
+        console.warn('[CampusPulse Governance] requestRevisionProposal updated 0 rows (blocked by RLS — run supabase_coordinator_decisions_rpc.sql).');
+        return false;
+      }
+    }
 
     await adminService.notifyClubMembers(target, {
       title: `Revision requested: ${target.title}`,
@@ -600,12 +693,35 @@ export const governanceService = {
     }
     if (!requireStatus(target, ['Pending Review'], 'reject').ok) return false;
 
-    const { error } = await supabase
-      .from('proposals')
-      .update({ status: 'Rejected', comment })
-      .eq('id', target.id);
+    const rpc = await tryGovernanceRpc('governance_coordinator_decide', {
+      p_proposal_id: target.id,
+      p_decision: 'Rejected',
+      p_comment: comment || '',
+    });
 
-    if (!recordDbResult(error, 'rejectProposal')) return false;
+    if (rpc.handled) {
+      if (!rpc.ok) {
+        console.warn('[CampusPulse Governance] governance_coordinator_decide (Reject) rejected:', rpc.error);
+        return false;
+      }
+    } else {
+      const { data: updatedRows, error } = await supabase
+        .from('proposals')
+        .update({
+          status: 'Rejected',
+          stage: 2,
+          stage_label: 'Rejected by Lecturer Coordinator',
+          comment,
+        })
+        .eq('id', target.id)
+        .select('id');
+
+      if (!recordDbResult(error, 'rejectProposal')) return false;
+      if (!updatedRows || updatedRows.length === 0) {
+        console.warn('[CampusPulse Governance] rejectProposal updated 0 rows (blocked by RLS — run supabase_coordinator_decisions_rpc.sql).');
+        return false;
+      }
+    }
 
     await adminService.notifyClubMembers(target, {
       title: `Rejected: ${target.title}`,
@@ -715,22 +831,30 @@ export const governanceService = {
     };
 
     const resolvedSeats = getAssignedAuthoritySeats(target);
-    let { error } = await supabase
-      .from('proposals')
-      .update({
-        status: nextStatus,
-        stage: nextStage,
-        stage_label: nextStageLabel,
-        comment: progress.complete ? effectiveRemarks : target.comment,
-        authorities: resolvedSeats,
-        authority_assignments: resolvedSeats,
-        authority_decisions: target.authority_decisions,
-      })
-      .eq('id', target.id);
 
-    // Graceful fallback if optional migration columns aren't present on an older Supabase schema
-    if (error && (error.code === 'PGRST204' || error.code === '42703')) {
-      const retry = await supabase
+    // Prefer SECURITY DEFINER RPC (required when RLS revokes direct authority writes on proposals)
+    const rpc = await tryGovernanceRpc('governance_authority_decide', {
+      p_proposal_id: target.id,
+      p_seat: matchedSeat,
+      p_decision: 'Approved',
+      p_remarks: effectiveRemarks,
+    });
+
+    let effectiveProgress = progress;
+    if (rpc.handled) {
+      if (!rpc.ok) {
+        return { success: false, error: rpc.error || 'Authority approval rejected by governance rules.' };
+      }
+      if (rpc.data && typeof rpc.data.complete === 'boolean') {
+        effectiveProgress = {
+          approved: typeof rpc.data.approved === 'number' ? rpc.data.approved : progress.approved,
+          required: typeof rpc.data.required === 'number' ? rpc.data.required : progress.required,
+          complete: rpc.data.complete,
+          pending: rpc.data.complete ? [] : progress.pending,
+        };
+      }
+    } else {
+      let { data: updatedRows, error } = await supabase
         .from('proposals')
         .update({
           status: nextStatus,
@@ -738,37 +862,62 @@ export const governanceService = {
           stage_label: nextStageLabel,
           comment: progress.complete ? effectiveRemarks : target.comment,
           authorities: resolvedSeats,
+          authority_assignments: resolvedSeats,
+          authority_decisions: target.authority_decisions,
         })
-        .eq('id', target.id);
-      error = retry.error;
-    }
+        .eq('id', target.id)
+        .select('id');
 
-    if (!recordDbResult(error, 'approveAuthorityStage')) {
-      return { success: false, error: error?.message || 'Failed to save authority decision to Supabase.' };
+      // Graceful fallback if optional migration columns aren't present on an older Supabase schema
+      if (error && (error.code === 'PGRST204' || error.code === '42703')) {
+        const retry = await supabase
+          .from('proposals')
+          .update({
+            status: nextStatus,
+            stage: nextStage,
+            stage_label: nextStageLabel,
+            comment: progress.complete ? effectiveRemarks : target.comment,
+            authorities: resolvedSeats,
+          })
+          .eq('id', target.id)
+          .select('id');
+        error = retry.error;
+        updatedRows = retry.data;
+      }
+
+      if (!recordDbResult(error, 'approveAuthorityStage')) {
+        return { success: false, error: error?.message || 'Failed to save authority decision to Supabase.' };
+      }
+      if (!updatedRows || updatedRows.length === 0) {
+        return {
+          success: false,
+          error: 'Could not update proposal in Supabase (permission blocked by RLS policy).',
+        };
+      }
     }
 
     await supabase.from('authority_decisions').insert([newDecision]);
 
     await adminService.logAuditEvent(
-      progress.complete
-        ? `Unanimous Authority Approval (${progress.approved}/${progress.required}) — ${matchedSeat}: ${target.title}`
-        : `Authority Seat Approved (${progress.approved}/${progress.required}) — ${matchedSeat}: ${target.title}`,
+      effectiveProgress.complete
+        ? `Unanimous Authority Approval (${effectiveProgress.approved}/${effectiveProgress.required}) — ${matchedSeat}: ${target.title}`
+        : `Authority Seat Approved (${effectiveProgress.approved}/${effectiveProgress.required}) — ${matchedSeat}: ${target.title}`,
       target.code,
       actor?.name
     );
 
-    if (progress.complete) {
+    if (effectiveProgress.complete) {
       await adminService.notifyClubMembers(target, {
         title: `Approved — Ready to Publish: ${target.title}`,
-        description: `All ${progress.required} routed authorities approved rev #${rev}. You may now publish the event.`,
+        description: `All ${effectiveProgress.required} routed authorities approved rev #${rev}. You may now publish the event.`,
         type: 'success',
         icon: 'verified',
         link: `/organizer/proposals/${target.id}`,
       });
     } else {
       await adminService.notifyClubMembers(target, {
-        title: `Authority approval (${progress.approved}/${progress.required}): ${target.title}`,
-        description: `${matchedSeat} approved rev #${rev}. Still awaiting: ${progress.pending.join(', ')}.`,
+        title: `Authority approval (${effectiveProgress.approved}/${effectiveProgress.required}): ${target.title}`,
+        description: `${matchedSeat} approved rev #${rev}. Still awaiting: ${effectiveProgress.pending.join(', ')}.`,
         type: 'info',
         icon: 'how_to_reg',
         link: `/organizer/proposals/${target.id}`,
@@ -776,7 +925,7 @@ export const governanceService = {
     }
 
     emitChange('proposals');
-    return { success: true, ...progress };
+    return { success: true, ...effectiveProgress };
   },
 
   async returnAuthorityStage(
@@ -818,31 +967,46 @@ export const governanceService = {
       remarks: `${mySeat}: ${remarks}`,
     };
 
-    let { error } = await supabase
-      .from('proposals')
-      .update({
-        status: 'Revision Requested',
-        stage: 2,
-        stage_label: 'Revision Requested by Authority',
-        comment: remarks,
-        authority_decisions: target.authority_decisions,
-      })
-      .eq('id', target.id);
+    const rpc = await tryGovernanceRpc('governance_authority_decide', {
+      p_proposal_id: target.id,
+      p_seat: mySeat,
+      p_decision: 'Returned',
+      p_remarks: remarks,
+    });
 
-    if (error && (error.code === 'PGRST204' || error.code === '42703')) {
-      const retry = await supabase
+    if (rpc.handled) {
+      if (!rpc.ok) return false;
+    } else {
+      let { data: updatedRows, error } = await supabase
         .from('proposals')
         .update({
           status: 'Revision Requested',
           stage: 2,
           stage_label: 'Revision Requested by Authority',
           comment: remarks,
+          authority_decisions: target.authority_decisions,
         })
-        .eq('id', target.id);
-      error = retry.error;
-    }
+        .eq('id', target.id)
+        .select('id');
 
-    if (!recordDbResult(error, 'returnAuthorityStage')) return false;
+      if (error && (error.code === 'PGRST204' || error.code === '42703')) {
+        const retry = await supabase
+          .from('proposals')
+          .update({
+            status: 'Revision Requested',
+            stage: 2,
+            stage_label: 'Revision Requested by Authority',
+            comment: remarks,
+          })
+          .eq('id', target.id)
+          .select('id');
+        error = retry.error;
+        updatedRows = retry.data;
+      }
+
+      if (!recordDbResult(error, 'returnAuthorityStage')) return false;
+      if (!updatedRows || updatedRows.length === 0) return false;
+    }
 
     await supabase.from('authority_decisions').insert([newDecision]);
     await adminService.logAuditEvent(`Executive Stage 3 Returned: ${target.title}`, target.code, actor?.name);
@@ -897,27 +1061,42 @@ export const governanceService = {
       remarks: `${mySeat}: ${remarks}`,
     };
 
-    let { error } = await supabase
-      .from('proposals')
-      .update({
-        status: 'Rejected',
-        comment: remarks,
-        authority_decisions: target.authority_decisions,
-      })
-      .eq('id', target.id);
+    const rpc = await tryGovernanceRpc('governance_authority_decide', {
+      p_proposal_id: target.id,
+      p_seat: mySeat,
+      p_decision: 'Rejected',
+      p_remarks: remarks,
+    });
 
-    if (error && (error.code === 'PGRST204' || error.code === '42703')) {
-      const retry = await supabase
+    if (rpc.handled) {
+      if (!rpc.ok) return false;
+    } else {
+      let { data: updatedRows, error } = await supabase
         .from('proposals')
         .update({
           status: 'Rejected',
           comment: remarks,
+          authority_decisions: target.authority_decisions,
         })
-        .eq('id', target.id);
-      error = retry.error;
-    }
+        .eq('id', target.id)
+        .select('id');
 
-    if (!recordDbResult(error, 'rejectAuthorityStage')) return false;
+      if (error && (error.code === 'PGRST204' || error.code === '42703')) {
+        const retry = await supabase
+          .from('proposals')
+          .update({
+            status: 'Rejected',
+            comment: remarks,
+          })
+          .eq('id', target.id)
+          .select('id');
+        error = retry.error;
+        updatedRows = retry.data;
+      }
+
+      if (!recordDbResult(error, 'rejectAuthorityStage')) return false;
+      if (!updatedRows || updatedRows.length === 0) return false;
+    }
 
     await supabase.from('authority_decisions').insert([newDecision]);
     await adminService.logAuditEvent(`Executive Stage 3 Rejected: ${target.title}`, target.code, actor?.name);

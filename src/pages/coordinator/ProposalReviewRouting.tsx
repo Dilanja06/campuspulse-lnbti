@@ -111,7 +111,7 @@ export const ProposalReviewRouting: React.FC = () => {
     setIsSubmitting(true);
     const ok = await dataService.requestRevisionProposal(proposal.id, comment, toActor());
     if (!ok) {
-      setFormError('Revision request blocked by workflow rules.');
+      setFormError('Revision request blocked by database RLS/workflow rules. Ensure supabase_coordinator_decisions_rpc.sql has been run in Supabase SQL Editor.');
       setIsSubmitting(false);
       return;
     }
@@ -127,7 +127,7 @@ export const ProposalReviewRouting: React.FC = () => {
     setIsSubmitting(true);
     const ok = await dataService.rejectProposal(proposal.id, comment, toActor());
     if (!ok) {
-      setFormError('Rejection blocked by workflow rules.');
+      setFormError('Rejection blocked by database RLS/workflow rules. Ensure supabase_coordinator_decisions_rpc.sql has been run in Supabase SQL Editor.');
       setIsSubmitting(false);
       return;
     }

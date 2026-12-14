@@ -30,9 +30,9 @@ export const OrganizerSidebar: React.FC = () => {
         ]);
         if (!active) return;
 
-        // Only count proposals requiring direct organizer action (revisions or ready to publish)
+        // Only count proposals requiring direct organizer action (revisions, rejections, or ready to publish)
         const actionableProposals = proposals.filter(
-          (p) => p.status === 'Revision Requested' || p.status === 'Approved'
+          (p) => p.status === 'Revision Requested' || p.status === 'Rejected' || p.status === 'Approved'
         ).length;
         setPendingProposalsCount(actionableProposals);
 

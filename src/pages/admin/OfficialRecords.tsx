@@ -267,7 +267,7 @@ export const OfficialRecords: React.FC = () => {
                               onClick={() => openEditModal(c)}
                               className="px-sm py-xs rounded border border-light-outline-variant bg-transparent text-light-on-surface font-label text-label-sm font-semibold cursor-pointer hover:bg-light-surface-container-low"
                             >
-                              Edit / Logo
+                              Edit
                             </button>
                             {c.status === 'Charter Pending' && (
                               <button

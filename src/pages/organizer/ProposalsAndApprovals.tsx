@@ -29,6 +29,9 @@ export const ProposalsAndApprovals: React.FC = () => {
 
   useEffect(() => {
     loadProposals();
+    return dataService.subscribe(() => {
+      loadProposals();
+    }, ['proposals']);
   }, [user?.club_id, user?.club_name]);
 
   const handlePublish = async (prop: ProposalItem) => {
@@ -60,6 +63,14 @@ export const ProposalsAndApprovals: React.FC = () => {
     }
     return p.status.includes(statusFilter);
   });
+
+  const countForTab = (tab: string) => {
+    if (tab === 'All') return proposals.length;
+    if (tab === 'Pending') {
+      return proposals.filter((p) => p.status === 'Pending Review' || p.status === 'Higher Authority' || p.status === 'Draft').length;
+    }
+    return proposals.filter((p) => p.status.includes(tab)).length;
+  };
 
   const statusChipClass = (status: string) => {
     if (status === 'Approved' || status === 'Approved & Published') {
@@ -108,20 +119,34 @@ export const ProposalsAndApprovals: React.FC = () => {
         )}
 
         <div className="flex items-center gap-xs flex-wrap">
-          {['All', 'Pending', 'Revision Requested', 'Approved', 'Rejected'].map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => setStatusFilter(tab)}
-              className={`px-md py-xs rounded-full font-label text-label-md border cursor-pointer transition-colors ${
-                statusFilter === tab
-                  ? 'bg-light-primary text-light-on-primary border-light-primary'
-                  : 'bg-light-surface-container-lowest text-light-on-surface-variant border-light-outline-variant hover:bg-light-surface-container-low'
-              }`}
-            >
-              {tab}
-            </button>
-          ))}
+          {['All', 'Pending', 'Revision Requested', 'Approved', 'Rejected'].map((tab) => {
+            const count = countForTab(tab);
+            return (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setStatusFilter(tab)}
+                className={`inline-flex items-center gap-1.5 px-md py-xs rounded-full font-label text-label-md border cursor-pointer transition-colors ${
+                  statusFilter === tab
+                    ? 'bg-light-primary text-light-on-primary border-light-primary'
+                    : 'bg-light-surface-container-lowest text-light-on-surface-variant border-light-outline-variant hover:bg-light-surface-container-low'
+                }`}
+              >
+                <span>{tab}</span>
+                {count > 0 && (
+                  <span
+                    className={`font-mono text-[11px] px-1.5 py-0.5 rounded-full leading-none ${
+                      statusFilter === tab
+                        ? 'bg-white/20 text-light-on-primary'
+                        : 'bg-light-surface-container text-light-on-surface-variant'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
 
         <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden">
@@ -172,6 +197,11 @@ export const ProposalsAndApprovals: React.FC = () => {
                           <div className="font-label text-label-sm text-light-on-surface-variant">
                             {prop.club_name} · {prop.venue}
                           </div>
+                          {(prop.status === 'Rejected' || prop.status === 'Revision Requested') && prop.comment && (
+                            <div className="mt-1 font-body text-body-xs text-light-on-surface-variant line-clamp-2">
+                              <span className="font-semibold">Feedback:</span> {prop.comment}
+                            </div>
+                          )}
                         </td>
                         <td className="px-md py-md whitespace-nowrap">
                           <div className="font-body text-body-md text-light-on-surface">{prop.event_date}</div>
@@ -190,7 +220,7 @@ export const ProposalsAndApprovals: React.FC = () => {
                               to={`/organizer/proposals/${prop.id}`}
                               className="px-sm py-xs rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-label text-label-md font-medium no-underline hover:bg-light-surface-container-low"
                             >
-                              {prop.status === 'Revision Requested' ? 'Revise' : 'Details'}
+                              {prop.status === 'Revision Requested' || prop.status === 'Rejected' ? 'Revise' : 'Details'}
                             </Link>
                             {isPublishable && (
                               <button

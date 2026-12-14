@@ -24,8 +24,11 @@ export const StageDecisionSignOff: React.FC = () => {
   const [revisions, setRevisions] = useState<ProposalRevision[]>([]);
 
   const refreshProposal = async (pid: string) => {
-    const all = await dataService.getProposals();
-    const found = all.find((p) => p.id === pid || p.code === pid) || null;
+    const direct = await dataService.getProposalById(pid);
+    const found =
+      direct ||
+      (await dataService.getProposals()).find((p) => p.id === pid || p.code === pid) ||
+      null;
     setProposal(found);
     if (found) {
       const revs = await dataService.getProposalRevisions(found.id);
@@ -192,6 +195,7 @@ export const StageDecisionSignOff: React.FC = () => {
   }
 
   // C2 — unanimity state for the CURRENT revision only.
+  const awaitingAuthority = proposal.status === 'Higher Authority';
   const routedSeats = getAssignedAuthoritySeats(proposal);
   const assignedSeats =
     routedSeats.length > 0
@@ -236,7 +240,19 @@ export const StageDecisionSignOff: React.FC = () => {
       </header>
 
       <main className="flex-1 p-xl max-w-7xl w-full mx-auto flex flex-col gap-xl">
-        {assignedSeats.length > 0 && !assignedSeats.some(seatMatchesMe) && (
+        {proposal.status !== 'Higher Authority' && (
+          <div className="p-md rounded border flex items-center gap-sm bg-warning-container/40 border-warning text-on-warning-container">
+            <span className="material-symbols-outlined text-[20px]">info</span>
+            <span className="font-body text-body-md">
+              {proposal.status === 'Pending Review'
+                ? 'This proposal is still in Pending Review. The Lecturer Coordinator must endorse and route it to Higher Authority seats before Executive Sign-Off unlocks.'
+                : proposal.status === 'Approved' || proposal.status === 'Approved & Published'
+                ? `This proposal is already "${proposal.status}" and no longer requires Higher Authority sign-off.`
+                : `This proposal is currently "${proposal.status}" and is not awaiting Higher Authority sign-off.`}
+            </span>
+          </div>
+        )}
+        {proposal.status === 'Higher Authority' && routedSeats.length > 0 && !assignedSeats.some(seatMatchesMe) && (
           <div className="p-md rounded border flex items-center gap-sm bg-warning-container/40 border-warning text-on-warning-container">
             <span className="material-symbols-outlined text-[20px]">visibility</span>
             <span className="font-body text-body-md">
@@ -262,10 +278,10 @@ export const StageDecisionSignOff: React.FC = () => {
 
         <div className="flex flex-col gap-xs">
           <div className="flex flex-wrap items-center gap-sm">
-            <StatusChip
-              label={assignedSeats.length > 0 ? assignedSeats.join(' · ') : 'Higher Authority'}
-              status="info"
-            />
+            <StatusChip label={proposal.status} status={proposal.status} />
+            {assignedSeats.length > 0 && (
+              <StatusChip label={assignedSeats.join(' · ')} status="info" />
+            )}
             <span className="font-label text-label-md text-light-on-surface-variant">
               {proposal.club_name}
             </span>
@@ -487,6 +503,27 @@ export const StageDecisionSignOff: React.FC = () => {
               Executive Decision
             </h2>
 
+            {!awaitingAuthority ? (
+              <div className="p-md rounded border border-light-outline-variant bg-light-surface-container-low flex flex-col gap-sm">
+                <div className="flex items-center gap-xs">
+                  <span className="material-symbols-outlined text-[20px] text-light-on-surface-variant">lock</span>
+                  <span className="font-label text-label-md font-semibold text-light-on-surface">
+                    {proposal.status === 'Pending Review'
+                      ? 'Waiting for Lecturer Coordinator endorsement'
+                      : `Sign-off closed · ${proposal.status}`}
+                  </span>
+                </div>
+                <p className="font-body text-body-sm text-light-on-surface-variant m-0">
+                  {proposal.status === 'Pending Review'
+                    ? 'This proposal has not been routed to any authority seats yet. Once the Lecturer Coordinator endorses it and selects the seats, your seat will appear here and the decision buttons will unlock.'
+                    : 'This proposal is no longer awaiting a Higher Authority decision, so no seat can sign for it.'}
+                </p>
+                <span className="font-mono text-mono-xs text-light-on-surface-variant">
+                  Current stage: {proposal.stage_label || `Stage ${proposal.stage}`}
+                </span>
+              </div>
+            ) : (
+            <>
             {/* C2 unanimity progress on the current revision */}
             <div className="p-md rounded bg-info-container/30 border border-info-container/40 flex flex-col gap-xs">
               <span className="font-label text-label-sm font-bold text-light-primary uppercase">
@@ -604,6 +641,8 @@ export const StageDecisionSignOff: React.FC = () => {
                 </div>
               </div>
             </form>
+            </>
+            )}
           </aside>
         </div>
       </main>

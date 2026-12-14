@@ -190,6 +190,7 @@ export const ProposalDetails: React.FC = () => {
 
   const canRevise =
     proposal.status === 'Revision Requested' ||
+    proposal.status === 'Rejected' ||
     proposal.status === 'Draft' ||
     proposal.status === 'Pending Review';
   const isApproved = proposal.status === 'Approved' || proposal.status === 'Approved & Published';
