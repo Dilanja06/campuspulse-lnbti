@@ -6,11 +6,13 @@ import { ClubLogo } from '../../components/ClubLogo';
 import { ClubLogoPicker } from '../../components/ClubLogoPicker';
 import { StatusChip } from '../../components/StatusChip';
 import { TableSkeleton } from '../../components/LoadingSkeleton';
+import { clubNamesMatch } from '../../utils/governance';
 
 function matchDirectoryClub(official: OfficialClubRecord, directory: ClubItem[]): ClubItem | undefined {
   const key = official.name.trim().toLowerCase();
   return directory.find(
     (c) =>
+      clubNamesMatch(c.name, official.name) ||
       c.name.trim().toLowerCase() === key ||
       c.name.trim().toLowerCase().includes(key) ||
       key.includes(c.name.trim().toLowerCase())
@@ -23,6 +25,8 @@ export const OfficialRecords: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [showNewModal, setShowNewModal] = useState(false);
   const [editingClub, setEditingClub] = useState<OfficialClubRecord | null>(null);
+  const [editingMatchedClubId, setEditingMatchedClubId] = useState<string | null>(null);
+  const [editingOriginalLogoUrl, setEditingOriginalLogoUrl] = useState('');
   const [editingLogoUrl, setEditingLogoUrl] = useState('');
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ tone: 'success' | 'warning' | 'error'; text: string } | null>(null);
@@ -30,6 +34,7 @@ export const OfficialRecords: React.FC = () => {
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [coordinator, setCoordinator] = useState('Dr. Kavinda Silva');
+  const [newLogoUrl, setNewLogoUrl] = useState('');
   const [committeeStatus] = useState('Verified Quorum');
   const [statusVal] = useState<'Active' | 'Charter Pending'>('Active');
 
@@ -68,25 +73,47 @@ export const OfficialRecords: React.FC = () => {
 
   const openEditModal = (club: OfficialClubRecord) => {
     const matched = matchDirectoryClub(club, directoryClubs);
+    const initialLogo = matched?.logo_url || '';
     setEditingClub({ ...club });
-    setEditingLogoUrl(matched?.logo_url || '');
+    setEditingMatchedClubId(matched?.id || null);
+    setEditingOriginalLogoUrl(initialLogo);
+    setEditingLogoUrl(initialLogo);
   };
 
   const handleCreateClub = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!code.trim() || !name.trim()) return;
-    await dataService.registerOfficialClub({
-      code: code.trim().toUpperCase(),
-      name: name.trim(),
-      coordinator: coordinator.trim(),
-      committee_status: committeeStatus,
-      status: statusVal,
-    });
-    setShowNewModal(false);
-    setCode('');
-    setName('');
-    setFeedback({ tone: 'success', text: `Registered club charter ${code.trim().toUpperCase()}.` });
-    await loadClubs();
+    setSaving(true);
+    try {
+      const trimmedCode = code.trim().toUpperCase();
+      const trimmedName = name.trim();
+      const trimmedCoord = coordinator.trim();
+      await dataService.registerOfficialClub({
+        code: trimmedCode,
+        name: trimmedName,
+        coordinator: trimmedCoord,
+        committee_status: committeeStatus,
+        status: statusVal,
+      });
+
+      // Also create/link the club directory entry & save its logo (if uploaded or chosen)
+      const logoRes = await dataService.updateClubLogoByName(trimmedName, newLogoUrl || null, {
+        coordinator: trimmedCoord,
+      });
+
+      setShowNewModal(false);
+      setCode('');
+      setName('');
+      setNewLogoUrl('');
+      if (newLogoUrl && logoRes.warning) {
+        setFeedback({ tone: 'warning', text: `Registered ${trimmedCode}. ${logoRes.warning}` });
+      } else {
+        setFeedback({ tone: 'success', text: `Registered club charter ${trimmedCode}${newLogoUrl ? ' with custom logo' : ''}.` });
+      }
+      await loadClubs();
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
@@ -101,12 +128,17 @@ export const OfficialRecords: React.FC = () => {
         status: editingClub.status,
       });
 
-      const matched = matchDirectoryClub(editingClub, directoryClubs);
-      const originalLogo = matched?.logo_url || '';
-      if (matched && editingLogoUrl !== originalLogo) {
-        const logoRes = await dataService.updateClubProfile(matched.id, {
-          logo_url: editingLogoUrl || null,
-        });
+      const matched =
+        (editingMatchedClubId ? directoryClubs.find((c) => c.id === editingMatchedClubId) : undefined) ||
+        matchDirectoryClub(editingClub, directoryClubs);
+      if (editingLogoUrl !== editingOriginalLogoUrl) {
+        const logoRes = matched
+          ? await dataService.updateClubProfile(matched.id, {
+              logo_url: editingLogoUrl || null,
+            })
+          : await dataService.updateClubLogoByName(editingClub.name, editingLogoUrl || null, {
+              coordinator: editingClub.coordinator,
+            });
         if (!logoRes.ok) {
           setFeedback({ tone: 'error', text: logoRes.error || 'Record saved, but logo update failed.' });
         } else if (logoRes.warning) {
@@ -119,6 +151,7 @@ export const OfficialRecords: React.FC = () => {
       }
 
       setEditingClub(null);
+      setEditingMatchedClubId(null);
       await loadClubs();
     } finally {
       setSaving(false);
@@ -131,7 +164,10 @@ export const OfficialRecords: React.FC = () => {
     await loadClubs();
   };
 
-  const editingMatchedDir = editingClub ? matchDirectoryClub(editingClub, directoryClubs) : undefined;
+  const editingMatchedDir = editingClub
+    ? (editingMatchedClubId ? directoryClubs.find((c) => c.id === editingMatchedClubId) : undefined) ||
+      matchDirectoryClub(editingClub, directoryClubs)
+    : undefined;
 
   return (
     <AdminLayout>
@@ -255,40 +291,66 @@ export const OfficialRecords: React.FC = () => {
 
         {showNewModal && (
           <div
-            className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-md"
+            className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-md overflow-y-auto"
             onClick={() => setShowNewModal(false)}
           >
             <form
               onSubmit={handleCreateClub}
               onClick={(e) => e.stopPropagation()}
-              className="bg-light-surface-container-lowest rounded-lg max-w-md w-full p-lg border border-light-outline-variant shadow-xl flex flex-col gap-md"
+              className="bg-light-surface-container-lowest rounded-lg max-w-lg w-full max-h-[90vh] overflow-y-auto p-lg border border-light-outline-variant shadow-xl flex flex-col gap-md my-auto"
             >
-              <h2 className="font-headline text-headline-sm font-semibold m-0">Register Official Club Charter</h2>
-              <input
-                type="text"
-                required
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                placeholder="Club Code (e.g., SOC-009)"
-                className="px-md py-sm rounded border border-light-outline bg-light-surface-container-lowest"
+              <div className="flex items-center justify-between gap-sm">
+                <h2 className="font-headline text-headline-sm font-semibold m-0">Register Official Club Charter</h2>
+                <button
+                  type="button"
+                  onClick={() => setShowNewModal(false)}
+                  aria-label="Close modal"
+                  className="bg-transparent border-0 text-light-on-surface-variant cursor-pointer p-1"
+                >
+                  <span className="material-symbols-outlined text-[20px]">close</span>
+                </button>
+              </div>
+
+              <ClubLogoPicker
+                clubName={name || 'New Club'}
+                logoUrl={newLogoUrl}
+                onChange={setNewLogoUrl}
               />
-              <input
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Society Name"
-                className="px-md py-sm rounded border border-light-outline bg-light-surface-container-lowest"
-              />
-              <input
-                type="text"
-                required
-                value={coordinator}
-                onChange={(e) => setCoordinator(e.target.value)}
-                placeholder="Assigned Faculty Coordinator"
-                className="px-md py-sm rounded border border-light-outline bg-light-surface-container-lowest"
-              />
-              <div className="flex justify-end gap-sm pt-sm">
+
+              <label className="flex flex-col gap-xs">
+                <span className="font-label text-label-md font-semibold">Club Code</span>
+                <input
+                  type="text"
+                  required
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  placeholder="Club Code (e.g., SOC-009)"
+                  className="px-md py-sm rounded border border-light-outline bg-light-surface-container-lowest"
+                />
+              </label>
+              <label className="flex flex-col gap-xs">
+                <span className="font-label text-label-md font-semibold">Society Name</span>
+                <input
+                  type="text"
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Society Name"
+                  className="px-md py-sm rounded border border-light-outline bg-light-surface-container-lowest"
+                />
+              </label>
+              <label className="flex flex-col gap-xs">
+                <span className="font-label text-label-md font-semibold">Assigned Coordinator</span>
+                <input
+                  type="text"
+                  required
+                  value={coordinator}
+                  onChange={(e) => setCoordinator(e.target.value)}
+                  placeholder="Assigned Faculty Coordinator"
+                  className="px-md py-sm rounded border border-light-outline bg-light-surface-container-lowest"
+                />
+              </label>
+              <div className="flex justify-end gap-sm pt-sm border-t border-light-outline-variant">
                 <button
                   type="button"
                   onClick={() => setShowNewModal(false)}
@@ -298,9 +360,10 @@ export const OfficialRecords: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-md py-xs rounded bg-light-primary text-light-on-primary font-semibold border-0 cursor-pointer"
+                  disabled={saving}
+                  className="px-md py-xs rounded bg-light-primary text-light-on-primary font-semibold border-0 cursor-pointer disabled:opacity-50"
                 >
-                  Save Charter
+                  {saving ? 'Saving...' : 'Save Charter'}
                 </button>
               </div>
             </form>
@@ -315,7 +378,7 @@ export const OfficialRecords: React.FC = () => {
             <form
               onSubmit={handleSaveEdit}
               onClick={(e) => e.stopPropagation()}
-              className="bg-light-surface-container-lowest rounded-lg max-w-lg w-full p-lg border border-light-outline-variant shadow-xl flex flex-col gap-md my-auto"
+              className="bg-light-surface-container-lowest rounded-lg max-w-lg w-full max-h-[90vh] overflow-y-auto p-lg border border-light-outline-variant shadow-xl flex flex-col gap-md my-auto"
             >
               <div className="flex items-center justify-between gap-sm">
                 <h2 className="font-headline text-headline-sm font-semibold m-0">
@@ -331,15 +394,13 @@ export const OfficialRecords: React.FC = () => {
                 </button>
               </div>
 
-              {editingMatchedDir && (
-                <ClubLogoPicker
-                  clubId={editingMatchedDir.id}
-                  clubName={editingClub.name}
-                  category={editingMatchedDir.category}
-                  logoUrl={editingLogoUrl}
-                  onChange={setEditingLogoUrl}
-                />
-              )}
+              <ClubLogoPicker
+                clubId={editingMatchedDir?.id || editingClub.id}
+                clubName={editingClub.name}
+                category={editingMatchedDir?.category}
+                logoUrl={editingLogoUrl}
+                onChange={setEditingLogoUrl}
+              />
 
               <label className="flex flex-col gap-xs">
                 <span className="font-label text-label-md font-semibold">Society Name</span>

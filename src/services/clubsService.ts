@@ -2,6 +2,7 @@ import { supabase } from '../supabaseClient';
 import { ClubItem, ClubMemberItem, BadgeItem, ClubPostItem } from '../types';
 import { ensureSupabase, recordDbResult, emitChange, cachedRead, invalidateCache } from './core';
 import { adminService } from './adminService';
+import { clubNamesMatch } from '../utils/governance';
 
 const CLUB_LOGO_STORAGE_KEY = 'campuspulse_club_logo_overrides_v1';
 
@@ -194,20 +195,76 @@ export const clubsService = {
 
   async updateClubLogoByName(
     clubName: string,
-    logoUrl: string | null
+    logoUrl: string | null,
+    fallbackMeta?: { coordinator?: string }
   ): Promise<{ ok: boolean; syncedToDb: boolean; warning?: string; error?: string }> {
     const allClubs = await clubsService.getClubs();
     const normalized = clubName.trim().toLowerCase();
     const matched = allClubs.find(
       (c) =>
+        clubNamesMatch(c.name, clubName) ||
         c.name.trim().toLowerCase() === normalized ||
         c.name.trim().toLowerCase().includes(normalized) ||
         normalized.includes(c.name.trim().toLowerCase())
     );
-    if (!matched) {
-      return { ok: false, syncedToDb: false, error: 'No matching directory club found for this charter.' };
+    if (matched) {
+      return clubsService.updateClubProfile(matched.id, { logo_url: logoUrl });
     }
-    return clubsService.updateClubProfile(matched.id, { logo_url: logoUrl });
+
+    // Create a linked directory club row for newly registered charters that aren't in `clubs` yet
+    if (!ensureSupabase('updateClubLogoByName')) {
+      return { ok: false, syncedToDb: false, error: 'Database connection is unavailable.' };
+    }
+    const slug = normalized.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || `${Date.now()}`;
+    const newId = `club-${slug}`;
+    const baseRow = {
+      id: newId,
+      name: clubName.trim(),
+      category: 'General',
+      description: `Official LNBTI chartered society — ${clubName.trim()}.`,
+      member_count: 1,
+      status: 'Not Joined',
+      annual_fee: 0,
+      lead: fallbackMeta?.coordinator || 'Dr. Kavinda Silva',
+      committee: [],
+      announcements: [],
+    };
+
+    try {
+      let { error } = await supabase
+        .from('clubs')
+        .upsert([{ ...baseRow, logo_url: logoUrl || null }], { onConflict: 'id' });
+
+      if (error && isMissingLogoColumnError(error)) {
+        const retry = await supabase.from('clubs').upsert([baseRow], { onConflict: 'id' });
+        if (!recordDbResult(retry.error, 'updateClubLogoByName upsert')) {
+          return { ok: false, syncedToDb: false, error: retry.error?.message || 'Could not create directory entry for logo.' };
+        }
+        writeLocalClubLogo(newId, logoUrl || null);
+        invalidateCache('clubs');
+        emitChange('clubs');
+        await adminService.logAuditEvent('Updated Club Logo Branding', newId);
+        return {
+          ok: true,
+          syncedToDb: false,
+          warning:
+            'Logo updated for this browser. Run supabase_branding_migration.sql in Supabase SQL Editor so custom club logos sync across all devices.',
+        };
+      }
+
+      if (!recordDbResult(error, 'updateClubLogoByName upsert')) {
+        return { ok: false, syncedToDb: false, error: error?.message || 'Could not save club logo.' };
+      }
+
+      writeLocalClubLogo(newId, null);
+      invalidateCache('clubs');
+      emitChange('clubs');
+      await adminService.logAuditEvent('Updated Club Logo', newId);
+      return { ok: true, syncedToDb: true };
+    } catch (e) {
+      recordDbResult(e, 'updateClubLogoByName exception');
+      return { ok: false, syncedToDb: false, error: 'Unexpected error while saving club logo.' };
+    }
   },
 
   async getClubMembers(clubId: string = 'club-sports'): Promise<ClubMemberItem[]> {

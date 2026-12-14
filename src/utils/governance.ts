@@ -158,11 +158,24 @@ export function normalizeAuthorities(input: string[]): string[] {
   return out;
 }
 
+/**
+ * Resolve routed authority seats without falling into the JS empty-array trap
+ * (`[] || authorities` evaluates to `[]` when Postgres defaults `authority_assignments` to `{}`).
+ */
+export function getAssignedAuthoritySeats(
+  proposal: Pick<ProposalItem, 'authority_assignments' | 'authorities'> | null | undefined,
+): string[] {
+  if (!proposal) return [];
+  const primary = normalizeAuthorities(proposal.authority_assignments || []);
+  if (primary.length > 0) return primary;
+  return normalizeAuthorities(proposal.authorities || []);
+}
+
 /** Unanimity check: every assigned seat must have an Approved decision on THIS revision. */
 export function unanimityProgress(
   proposal: Pick<ProposalItem, 'authority_assignments' | 'authorities' | 'authority_decisions' | 'current_revision'>,
 ): { approved: number; required: number; complete: boolean; pending: string[] } {
-  const required = proposal.authority_assignments || proposal.authorities || [];
+  const required = getAssignedAuthoritySeats(proposal);
   const rev = proposal.current_revision || 1;
   const decisions = (proposal.authority_decisions || []).filter((d) => d.revision_number === rev);
   const approvedSeats = new Set(

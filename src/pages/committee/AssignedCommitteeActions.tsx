@@ -3,6 +3,7 @@ import { CommitteeLayout } from '../../components/CommitteeLayout';
 import { useAuth } from '../../context/AuthContext';
 import { dataService } from '../../services/dataService';
 import { ProposalItem } from '../../types';
+import { getAssignedAuthoritySeats, unanimityProgress } from '../../utils/governance';
 
 /**
  * C1/C6 — Committee "Club Proposals" tracker. Lists ONLY this club's proposals
@@ -97,18 +98,9 @@ export const AssignedCommitteeActions: React.FC = () => {
                   </tr>
                 ) : (
                   proposals.map((p) => {
-                    const progress =
-                      p.authority_assignments && p.authority_assignments.length > 0
-                        ? (() => {
-                            const rev = p.current_revision || 1;
-                            const approved = new Set(
-                              (p.authority_decisions || [])
-                                .filter((d) => d.revision_number === rev && d.decision === 'Approved')
-                                .map((d) => d.authority.toLowerCase())
-                            );
-                            return `${p.authority_assignments!.filter((a) => approved.has(a.toLowerCase())).length}/${p.authority_assignments!.length}`;
-                          })()
-                        : null;
+                    const seats = getAssignedAuthoritySeats(p);
+                    const prog = unanimityProgress(p);
+                    const progress = seats.length > 0 ? `${prog.approved}/${prog.required}` : null;
                     return (
                       <tr key={p.id} className="hover:bg-light-surface-container-low transition-colors duration-state-change">
                         <td className="px-md py-md whitespace-nowrap">
@@ -131,7 +123,7 @@ export const AssignedCommitteeActions: React.FC = () => {
                           {p.coordinator_endorsement?.name || p.coordinator_endorsement?.by || '—'}
                         </td>
                         <td className="px-md py-md font-body text-body-sm text-light-on-surface-variant">
-                          {(p.authority_assignments || p.authorities || []).join(', ') || '—'}
+                          {seats.join(', ') || '—'}
                           {progress && (
                             <span className="font-mono text-mono-sm text-light-primary font-semibold"> ({progress})</span>
                           )}

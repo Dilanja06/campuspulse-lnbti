@@ -6,7 +6,7 @@ import { TableSkeleton } from '../../components/LoadingSkeleton';
 import { useAuth } from '../../context/AuthContext';
 import { dataService } from '../../services/dataService';
 import { ProposalItem } from '../../types';
-import { unanimityProgress } from '../../utils/governance';
+import { getAssignedAuthoritySeats, unanimityProgress } from '../../utils/governance';
 
 export const ApprovalStages: React.FC = () => {
   const { user } = useAuth();
@@ -22,7 +22,7 @@ export const ApprovalStages: React.FC = () => {
         const dept = (user?.department || '').toLowerCase();
         const assigned = all.filter((p) => {
           if (p.stage !== 3 || p.status !== 'Higher Authority') return false;
-          const seats = p.authority_assignments || p.authorities || [];
+          const seats = getAssignedAuthoritySeats(p);
           if (seats.length === 0) return true; // legacy rows without assignments stay visible
           const progress = unanimityProgress(p);
           if (progress.complete) return false;

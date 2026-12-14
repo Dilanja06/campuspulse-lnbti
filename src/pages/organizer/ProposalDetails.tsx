@@ -6,7 +6,7 @@ import { ProposalItem, ProposalRevision, ProposalDocument } from '../../types';
 import { dataService } from '../../services/dataService';
 import { DocumentViewerModal } from '../../components/DocumentViewerModal';
 import { getProposalDocuments } from '../../utils/documentUtils';
-import { unanimityProgress } from '../../utils/governance';
+import { getAssignedAuthoritySeats, unanimityProgress } from '../../utils/governance';
 
 export const ProposalDetails: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -279,7 +279,7 @@ export const ProposalDetails: React.FC = () => {
           </div>
         )}
 
-                        {(!isApproved && !isAlreadyPublished) || (proposal.authority_assignments && proposal.authority_assignments.length > 0 && !unanimityProgress(proposal).complete) ? (
+                        {(!isApproved && !isAlreadyPublished) || (getAssignedAuthoritySeats(proposal).length > 0 && !unanimityProgress(proposal).complete) ? (
           <div className="p-md rounded-md bg-info-container/40 border border-info-container text-on-info-container flex items-start gap-sm text-body-md">
             <span className="material-symbols-outlined text-[20px] shrink-0 mt-0.5">shield_lock</span>
             <div>
@@ -641,7 +641,7 @@ export const ProposalDetails: React.FC = () => {
               </li>
 
               {(() => {
-                const seats = proposal.authority_assignments || proposal.authorities || [];
+                const seats = getAssignedAuthoritySeats(proposal);
                 const progress = unanimityProgress(proposal);
                 const decided = new Set(
                   (proposal.authority_decisions || [])

@@ -5,7 +5,7 @@ import { StatusChip } from '../../components/StatusChip';
 import { useAuth } from '../../context/AuthContext';
 import { dataService } from '../../services/dataService';
 import { ProposalItem, DecisionRecord } from '../../types';
-import { unanimityProgress } from '../../utils/governance';
+import { getAssignedAuthoritySeats, unanimityProgress } from '../../utils/governance';
 import { formatTimeGreeting } from '../../utils/greeting';
 
 export const AuthorityDashboard: React.FC = () => {
@@ -38,7 +38,8 @@ export const AuthorityDashboard: React.FC = () => {
     const progress = unanimityProgress(p);
     if (progress.complete) return false;
     if (!myDept) return true;
-    const seats = p.authority_assignments || p.authorities || [];
+    const seats = getAssignedAuthoritySeats(p);
+    if (seats.length === 0) return true;
     return seats.some((s) => s.toLowerCase().includes(myDept) || myDept.includes(s.toLowerCase()));
   });
 

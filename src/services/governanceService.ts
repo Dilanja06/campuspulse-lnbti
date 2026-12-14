@@ -1,6 +1,7 @@
 import { supabase } from '../supabaseClient';
 import {
   GovernanceActor,
+  getAssignedAuthoritySeats,
   isClubAssignedToCoordinator,
   normalizeAuthorities,
   nowStamp,
@@ -446,7 +447,7 @@ export const governanceService = {
     ];
     const nextStageLabel = `Stage 3: awaiting ${seats.length} authorit${seats.length === 1 ? 'y' : 'ies'}`;
 
-    const { error } = await supabase
+    let { error } = await supabase
       .from('proposals')
       .update({
         status: 'Higher Authority',
@@ -459,6 +460,21 @@ export const governanceService = {
         comment,
       })
       .eq('id', target.id);
+
+    if (error && (error.code === 'PGRST204' || error.code === '42703')) {
+      const retry = await supabase
+        .from('proposals')
+        .update({
+          status: 'Higher Authority',
+          stage: 3,
+          stage_label: nextStageLabel,
+          authorities: seats,
+          coordinator_endorsement: endorsement,
+          comment,
+        })
+        .eq('id', target.id);
+      error = retry.error;
+    }
 
     if (!recordDbResult(error, 'endorseProposal')) return false;
 
@@ -647,19 +663,28 @@ export const governanceService = {
     const statusGate = requireStatus(target, ['Higher Authority'], 'approve');
     if (!statusGate.ok) return { success: false, error: statusGate.error };
 
-    const assigned = target.authority_assignments || target.authorities || [];
+    const assigned = getAssignedAuthoritySeats(target);
     const mySeat = (seat || actor?.department || '').trim();
     if (!mySeat) {
       return { success: false, error: 'Authority seat identity is required before signing off.' };
     }
-    const matchedSeat = assigned.find((a) => a.toLowerCase() === mySeat.toLowerCase());
+
+    let matchedSeat = assigned.find((a) => a.toLowerCase() === mySeat.toLowerCase());
     if (!matchedSeat) {
-      return {
-        success: false,
-        error: `Seat "${mySeat}" is not assigned to ${target.code} (routed seats: ${assigned.join(', ') || 'none'}).`,
-      };
+      if (assigned.length === 0) {
+        // Legacy Stage 3 row without routed seats: bind to the signing authority's seat
+        matchedSeat = mySeat;
+        target.authority_assignments = [mySeat];
+        target.authorities = [mySeat];
+      } else {
+        return {
+          success: false,
+          error: `Seat "${mySeat}" is not assigned to ${target.code} (routed seats: ${assigned.join(', ') || 'none'}).`,
+        };
+      }
     }
 
+    const effectiveRemarks = (remarks || '').trim() || 'Approved by authority seat.';
     const rev = target.current_revision || 1;
     recordAuthorityDecision(target, matchedSeat, {
       id: `adec-${Date.now()}`,
@@ -667,7 +692,7 @@ export const governanceService = {
       revision_number: rev,
       authority: matchedSeat,
       decision: 'Approved',
-      remarks,
+      remarks: effectiveRemarks,
       decided_by: actor?.name || 'Higher Authority',
       decided_at: todayStamp(),
     });
@@ -686,19 +711,37 @@ export const governanceService = {
       club_name: target.club_name,
       date: todayStamp(),
       outcome: 'Approved',
-      remarks: `${matchedSeat} (rev #${rev}, ${progress.approved}/${progress.required}): ${remarks}`,
+      remarks: `${matchedSeat} (rev #${rev}, ${progress.approved}/${progress.required}): ${effectiveRemarks}`,
     };
 
-    const { error } = await supabase
+    const resolvedSeats = getAssignedAuthoritySeats(target);
+    let { error } = await supabase
       .from('proposals')
       .update({
         status: nextStatus,
         stage: nextStage,
         stage_label: nextStageLabel,
-        comment: progress.complete ? remarks : target.comment,
+        comment: progress.complete ? effectiveRemarks : target.comment,
+        authorities: resolvedSeats,
+        authority_assignments: resolvedSeats,
         authority_decisions: target.authority_decisions,
       })
       .eq('id', target.id);
+
+    // Graceful fallback if optional migration columns aren't present on an older Supabase schema
+    if (error && (error.code === 'PGRST204' || error.code === '42703')) {
+      const retry = await supabase
+        .from('proposals')
+        .update({
+          status: nextStatus,
+          stage: nextStage,
+          stage_label: nextStageLabel,
+          comment: progress.complete ? effectiveRemarks : target.comment,
+          authorities: resolvedSeats,
+        })
+        .eq('id', target.id);
+      error = retry.error;
+    }
 
     if (!recordDbResult(error, 'approveAuthorityStage')) {
       return { success: false, error: error?.message || 'Failed to save authority decision to Supabase.' };
@@ -753,7 +796,7 @@ export const governanceService = {
     if (!requireStatus(target, ['Higher Authority'], 'return for revision').ok) return false;
 
     const rev = target.current_revision || 1;
-    const mySeat = seat || (target.authority_assignments || target.authorities || [])[0] || 'Authority';
+    const mySeat = seat || getAssignedAuthoritySeats(target)[0] || actor?.department || 'Authority';
     recordAuthorityDecision(target, mySeat, {
       id: `adec-${Date.now()}`,
       proposal_id: target.id,
@@ -775,7 +818,7 @@ export const governanceService = {
       remarks: `${mySeat}: ${remarks}`,
     };
 
-    const { error } = await supabase
+    let { error } = await supabase
       .from('proposals')
       .update({
         status: 'Revision Requested',
@@ -785,6 +828,19 @@ export const governanceService = {
         authority_decisions: target.authority_decisions,
       })
       .eq('id', target.id);
+
+    if (error && (error.code === 'PGRST204' || error.code === '42703')) {
+      const retry = await supabase
+        .from('proposals')
+        .update({
+          status: 'Revision Requested',
+          stage: 2,
+          stage_label: 'Revision Requested by Authority',
+          comment: remarks,
+        })
+        .eq('id', target.id);
+      error = retry.error;
+    }
 
     if (!recordDbResult(error, 'returnAuthorityStage')) return false;
 
@@ -819,7 +875,7 @@ export const governanceService = {
     if (!requireStatus(target, ['Higher Authority'], 'reject').ok) return false;
 
     const rev = target.current_revision || 1;
-    const mySeat = seat || (target.authority_assignments || target.authorities || [])[0] || 'Authority';
+    const mySeat = seat || getAssignedAuthoritySeats(target)[0] || actor?.department || 'Authority';
     recordAuthorityDecision(target, mySeat, {
       id: `adec-${Date.now()}`,
       proposal_id: target.id,
@@ -841,7 +897,7 @@ export const governanceService = {
       remarks: `${mySeat}: ${remarks}`,
     };
 
-    const { error } = await supabase
+    let { error } = await supabase
       .from('proposals')
       .update({
         status: 'Rejected',
@@ -849,6 +905,17 @@ export const governanceService = {
         authority_decisions: target.authority_decisions,
       })
       .eq('id', target.id);
+
+    if (error && (error.code === 'PGRST204' || error.code === '42703')) {
+      const retry = await supabase
+        .from('proposals')
+        .update({
+          status: 'Rejected',
+          comment: remarks,
+        })
+        .eq('id', target.id);
+      error = retry.error;
+    }
 
     if (!recordDbResult(error, 'rejectAuthorityStage')) return false;
 

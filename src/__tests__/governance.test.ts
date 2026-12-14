@@ -24,6 +24,7 @@ import { supabase } from '../supabaseClient';
 import { dataService } from '../services/dataService';
 import { mintQrToken, verifyQrToken, qrSigningSecret } from '../utils/qrSigning';
 import {
+  getAssignedAuthoritySeats,
   unanimityProgress,
   requireGovernanceActor,
   clubNamesMatch,
@@ -176,6 +177,46 @@ describe('C2/C3 — unanimity + version locks', () => {
     );
     const res = await dataService.approveAuthorityStage(p.id, 'intruder', 'Registrar (unassigned)', AUTHORITY);
     expect(res.success).toBe(false);
+  });
+
+  it('resolves seats from authorities when authority_assignments is an empty array (Postgres default)', async () => {
+    const legacyProposal: ProposalItem = {
+      id: 'prop-legacy-seats',
+      code: 'PROP-9001',
+      title: 'Legacy Seeded Event',
+      club_id: 'club-sports',
+      club_name: 'University Sports Council',
+      category: 'Sports',
+      event_date: '20 Dec 2026',
+      time: '09:00 AM',
+      venue: 'Main Track',
+      capacity: 100,
+      fee: 0,
+      budget: 50000,
+      status: 'Higher Authority',
+      stage: 3,
+      submitted_at: '01 Dec 2026',
+      current_revision: 1,
+      authority_assignments: [],
+      authorities: ['Dean of Student Affairs', 'Faculty Dean'],
+    };
+
+    expect(getAssignedAuthoritySeats(legacyProposal)).toEqual(['Dean of Student Affairs', 'Faculty Dean']);
+    const prog = unanimityProgress(legacyProposal);
+    expect(prog.required).toBe(2);
+    expect(prog.pending).toEqual(['Dean of Student Affairs', 'Faculty Dean']);
+
+    await supabase.from('proposals').insert([legacyProposal]);
+    const res = await dataService.approveAuthorityStage(
+      legacyProposal.id,
+      'Approved by DSA',
+      'Dean of Student Affairs',
+      AUTHORITY
+    );
+    expect(res.success).toBe(true);
+    expect(res.approved).toBe(1);
+    expect(res.required).toBe(2);
+    expect(res.complete).toBe(false);
   });
 
   it('revision from an approved proposal is rejected (C3)', async () => {

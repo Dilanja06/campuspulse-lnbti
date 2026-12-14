@@ -7,7 +7,7 @@ import { DocumentViewerModal } from '../../components/DocumentViewerModal';
 import { StatusChip } from '../../components/StatusChip';
 import { ListSkeleton } from '../../components/LoadingSkeleton';
 import { getProposalDocuments } from '../../utils/documentUtils';
-import { unanimityProgress } from '../../utils/governance';
+import { getAssignedAuthoritySeats, unanimityProgress } from '../../utils/governance';
 
 export const StageDecisionSignOff: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -54,6 +54,40 @@ export const StageDecisionSignOff: React.FC = () => {
     fetchProposal();
   }, [id]);
 
+  // Auto-select the user's matching pending seat (or the first pending seat) once the proposal loads
+  useEffect(() => {
+    if (!proposal) return;
+    const rawSeats = getAssignedAuthoritySeats(proposal);
+    const effectiveSeats =
+      rawSeats.length > 0
+        ? rawSeats
+        : proposal.status === 'Higher Authority'
+        ? [user?.department || 'Dean of Student Affairs']
+        : [];
+    if (effectiveSeats.length === 0) return;
+
+    const rev = proposal.current_revision || 1;
+    const approvedSet = new Set(
+      (proposal.authority_decisions || [])
+        .filter((d) => d.revision_number === rev && d.decision === 'Approved')
+        .map((d) => d.authority.toLowerCase())
+    );
+    const dept = (user?.department || '').toLowerCase();
+    const pendingSeats = effectiveSeats.filter((s) => !approvedSet.has(s.toLowerCase()));
+
+    // Keep current selection if it's still valid and pending
+    if (seat && pendingSeats.some((s) => s.toLowerCase() === seat.toLowerCase())) {
+      return;
+    }
+    const matchedPending = dept
+      ? pendingSeats.find((s) => s.toLowerCase().includes(dept) || dept.includes(s.toLowerCase()))
+      : undefined;
+    const matchedAny = dept
+      ? effectiveSeats.find((s) => s.toLowerCase().includes(dept) || dept.includes(s.toLowerCase()))
+      : undefined;
+    setSeat(matchedPending || pendingSeats[0] || matchedAny || effectiveSeats[0] || '');
+  }, [proposal, user?.department]);
+
   const handleDecision = async (action: 'approve' | 'return' | 'reject') => {
     if (!proposal) return;
     if ((action === 'return' || action === 'reject') && (!remarks || remarks.trim().length < 5)) {
@@ -86,7 +120,7 @@ export const StageDecisionSignOff: React.FC = () => {
         await refreshProposal(proposal.id);
         const stillPending = res.complete
           ? []
-          : (proposal.authority_assignments || proposal.authorities || []).filter(
+          : assignedSeats.filter(
               (a) =>
                 !(proposal.authority_decisions || []).some(
                   (d) =>
@@ -101,6 +135,11 @@ export const StageDecisionSignOff: React.FC = () => {
             ? `Unanimous ${res.required}/${res.required} — proposal ${proposal.code} approved. The club may now publish.`
             : `Seat recorded (${res.approved}/${res.required}). Still pending: ${stillPending.join(', ') || '—'}.`,
         });
+        if (!res.complete) {
+          setRemarks('');
+          setSubmitting(false);
+          return;
+        }
       } else if (action === 'return') {
         const ok = await dataService.returnAuthorityStage(proposal.id, remarks, seat || assignedSeats[0], actor);
         if (!ok) {
@@ -153,17 +192,23 @@ export const StageDecisionSignOff: React.FC = () => {
   }
 
   // C2 — unanimity state for the CURRENT revision only.
-  const assignedSeats = proposal.authority_assignments || proposal.authorities || [];
+  const routedSeats = getAssignedAuthoritySeats(proposal);
+  const assignedSeats =
+    routedSeats.length > 0
+      ? routedSeats
+      : proposal.status === 'Higher Authority'
+      ? [user?.department || 'Dean of Student Affairs']
+      : [];
   const progress = unanimityProgress(proposal);
   const decidedSeats = new Set(
     (proposal.authority_decisions || [])
-      .filter((d) => d.revision_number === (proposal.current_revision || 1))
+      .filter((d) => d.revision_number === (proposal.current_revision || 1) && d.decision === 'Approved')
       .map((d) => d.authority.toLowerCase())
   );
   const myDept = (user?.department || '').toLowerCase();
   const seatMatchesMe = (s: string) =>
     !myDept || s.toLowerCase().includes(myDept) || myDept.includes(s.toLowerCase());
-  const canDecide = assignedSeats.length === 0 || assignedSeats.some(seatMatchesMe);
+  const canDecide = routedSeats.length === 0 || assignedSeats.some(seatMatchesMe);
 
   return (
     <div className="flex-1 flex flex-col">
@@ -511,33 +556,48 @@ export const StageDecisionSignOff: React.FC = () => {
                   value={remarks}
                   onChange={(e) => setRemarks(e.target.value)}
                   className="w-full px-md py-sm rounded bg-light-surface-container-lowest border border-light-outline text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20"
-                  placeholder="Enter remarks or approval stipulations..."
-                  required
+                  placeholder="Enter remarks or approval stipulations (required when returning or rejecting)..."
                 />
               </div>
+
+              {statusMessage && (
+                <div
+                  role="alert"
+                  className={`p-sm rounded border flex items-center gap-xs text-body-sm ${
+                    statusMessage.type === 'success'
+                      ? 'bg-success-container text-on-success-container border-success/30'
+                      : 'bg-light-error-container text-light-on-error-container border-light-error/30'
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-[18px] shrink-0">
+                    {statusMessage.type === 'success' ? 'check_circle' : 'error'}
+                  </span>
+                  <span>{statusMessage.text}</span>
+                </div>
+              )}
 
               <div className="flex flex-col gap-sm pt-sm">
                 <button
                   type="submit"
-                  disabled={submitting || !canDecide || proposal.status !== 'Higher Authority'}
-                  className="w-full py-sm px-md rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change font-label text-label-lg font-semibold disabled:opacity-50"
+                  disabled={submitting || !canDecide || proposal.status !== 'Higher Authority' || !seat}
+                  className="w-full py-sm px-md rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change font-label text-label-lg font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {submitting ? 'Recording Decision...' : 'Approve Assigned Seat'}
                 </button>
                 <div className="grid grid-cols-2 gap-sm">
                   <button
                     type="button"
-                    disabled={submitting || !canDecide}
+                    disabled={submitting || !canDecide || proposal.status !== 'Higher Authority'}
                     onClick={() => handleDecision('return')}
-                    className="py-sm px-md rounded bg-warning-container text-on-warning-container hover:opacity-90 transition-colors duration-state-change font-label text-label-md font-medium disabled:opacity-50"
+                    className="py-sm px-md rounded bg-warning-container text-on-warning-container hover:opacity-90 transition-colors duration-state-change font-label text-label-md font-medium cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     Return for Revision
                   </button>
                   <button
                     type="button"
-                    disabled={submitting || !canDecide}
+                    disabled={submitting || !canDecide || proposal.status !== 'Higher Authority'}
                     onClick={() => handleDecision('reject')}
-                    className="py-sm px-md rounded bg-light-surface-container-lowest text-light-error border border-light-outline-variant hover:bg-light-error-container transition-colors duration-state-change font-label text-label-md font-medium disabled:opacity-50"
+                    className="py-sm px-md rounded bg-light-surface-container-lowest text-light-error border border-light-outline-variant hover:bg-light-error-container transition-colors duration-state-change font-label text-label-md font-medium cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     Reject
                   </button>
