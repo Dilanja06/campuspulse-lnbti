@@ -218,6 +218,7 @@ export function normalizeSectionRoute(path: string): string {
 }
 
 export const TRACKED_SECTION_PREFIXES = [
+  '/events',
   '/payment',
   '/my-registrations',
   '/my-qr',

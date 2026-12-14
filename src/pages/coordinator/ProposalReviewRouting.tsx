@@ -289,7 +289,11 @@ export const ProposalReviewRouting: React.FC = () => {
               </div>
 
               <div className="flex flex-col gap-sm">
-                {documents.map((doc) => (
+                {documents.length === 0 ? (
+                  <div className="p-md rounded-lg bg-light-surface-container-low/40 border border-dashed border-light-outline-variant text-center font-body text-body-sm text-light-on-surface-variant">
+                    No supporting documents or flyers were attached to this proposal.
+                  </div>
+                ) : documents.map((doc) => (
                   <div
                     key={doc.id}
                     className="p-md rounded-lg bg-light-surface-container-low/40 border border-light-outline-variant hover:border-light-primary/40 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-md"

@@ -7,7 +7,7 @@ import { WorkspaceSidebarShell, SidebarNavItem } from './WorkspaceSidebarShell';
 export const VerificationSidebar: React.FC = () => {
   const { user } = useAuth();
   const location = useLocation();
-  const [pendingCount, setPendingCount] = useState(0);
+  const [pendingCount, setPendingCount] = useState<number | undefined>(undefined);
 
   useEffect(() => {
     let active = true;

@@ -8,7 +8,7 @@ import { WorkspaceSidebarShell, SidebarNavItem } from './WorkspaceSidebarShell';
 export const CoordinatorSidebar: React.FC = () => {
   const { user } = useAuth();
   const location = useLocation();
-  const [pendingReviewCount, setPendingReviewCount] = useState(0);
+  const [pendingReviewCount, setPendingReviewCount] = useState<number | undefined>(undefined);
 
   useEffect(() => {
     let active = true;

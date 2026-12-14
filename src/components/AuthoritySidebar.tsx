@@ -2,27 +2,29 @@ import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
+import { unanimityProgress } from '../utils/governance';
 import { WorkspaceSidebarShell, SidebarNavItem } from './WorkspaceSidebarShell';
 
 export const AuthoritySidebar: React.FC = () => {
   const { user } = useAuth();
   const location = useLocation();
-  const [pendingCount, setPendingCount] = useState<number>(0);
+  const [pendingCount, setPendingCount] = useState<number | undefined>(undefined);
 
   useEffect(() => {
     let active = true;
     const fetchCount = async () => {
       const proposals = await dataService.getProposals();
       if (!active) return;
-      const count = proposals.filter(
-        (p) =>
-          p.status === 'Higher Authority' ||
-          (p.stage === 3 &&
-            p.status !== 'Revision Requested' &&
-            p.status !== 'Rejected' &&
-            p.status !== 'Approved' &&
-            p.status !== 'Approved & Published')
-      ).length;
+      const dept = (user?.department || '').toLowerCase();
+      const count = proposals.filter((p) => {
+        if (p.status !== 'Higher Authority') return false;
+        const prog = unanimityProgress(p);
+        if (prog.required === 0) return true;
+        if (!dept) return prog.pending.length > 0;
+        return prog.pending.some(
+          (seat) => seat.toLowerCase().includes(dept) || dept.includes(seat.toLowerCase())
+        );
+      }).length;
       setPendingCount(count);
     };
     fetchCount();
@@ -31,7 +33,7 @@ export const AuthoritySidebar: React.FC = () => {
       active = false;
       unsub();
     };
-  }, [location.pathname]);
+  }, [location.pathname, user?.department]);
 
   const navItems: SidebarNavItem[] = [
     { label: 'Dashboard', to: '/authority', icon: 'dashboard', exact: true },

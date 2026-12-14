@@ -11,7 +11,7 @@ interface CommitteeSidebarProps {
 export const CommitteeSidebar: React.FC<CommitteeSidebarProps> = () => {
   const location = useLocation();
   const { user } = useAuth();
-  const [pendingCount, setPendingCount] = useState<number>(0);
+  const [pendingCount, setPendingCount] = useState<number | undefined>(undefined);
 
   useEffect(() => {
     let active = true;

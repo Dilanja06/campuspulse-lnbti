@@ -230,6 +230,7 @@ export const governanceService = {
         title: updatedProposal.title,
         venue: updatedProposal.venue,
         event_date: updatedProposal.event_date,
+        fee: updatedProposal.fee || 0,
         budget: updatedProposal.budget,
         capacity: updatedProposal.capacity,
         description: updatedProposal.description,

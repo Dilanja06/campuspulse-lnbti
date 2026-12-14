@@ -294,7 +294,11 @@ export const StageDecisionSignOff: React.FC = () => {
               </div>
 
               <div className="flex flex-col gap-sm">
-                {getProposalDocuments(proposal).map((doc) => (
+                {getProposalDocuments(proposal).length === 0 ? (
+                  <div className="p-md rounded-lg bg-light-surface-container-low/40 border border-dashed border-light-outline-variant text-center font-body text-body-sm text-light-on-surface-variant">
+                    No supporting documents or flyers were attached to this proposal.
+                  </div>
+                ) : getProposalDocuments(proposal).map((doc) => (
                   <div
                     key={doc.id}
                     className="p-md rounded-lg bg-light-surface-container-low/40 border border-light-outline-variant flex flex-col sm:flex-row sm:items-center justify-between gap-md"

@@ -1,6 +1,44 @@
 import { ProposalItem, ProposalDocument, ExternalVerificationItem } from '../types';
-import { getEventFlyerImage } from './eventImages';
+import { DEFAULT_CATEGORY_IMAGES } from './eventImages';
 
+const STOCK_COVER_URLS = new Set<string>([
+  '/lnbti-campus-bg.jpg',
+  'https://images.unsplash.com/photo-1523580494863-6f3031224c94?auto=format&fit=crop&w=1200&q=80',
+  ...Object.values(DEFAULT_CATEGORY_IMAGES),
+]);
+
+function isUploadedFlyerUrl(url?: string): boolean {
+  const trimmed = (url || '').trim();
+  if (!trimmed) return false;
+  return !STOCK_COVER_URLS.has(trimmed);
+}
+
+function deriveFilenameFromUrl(url: string, fallback: string): string {
+  if (!url || url.startsWith('data:')) return fallback;
+  try {
+    const pathname = new URL(url, 'http://localhost').pathname;
+    const rawSegment = pathname.split('/').pop() || '';
+    const cleaned = decodeURIComponent(rawSegment).replace(/^\d+-/, '').trim();
+    return cleaned || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function estimateDataUrlSize(url?: string): string | undefined {
+  if (!url || !url.startsWith('data:')) return undefined;
+  const commaIdx = url.indexOf(',');
+  if (commaIdx === -1) return undefined;
+  const bytes = Math.round(((url.length - commaIdx - 1) * 3) / 4);
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes >= 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${bytes} B`;
+}
+
+/**
+ * Returns only real documents and flyers explicitly attached to a proposal
+ * (never fabricates placeholder PDFs or stock-photo flyers when nothing was uploaded).
+ */
 export function getProposalDocuments(
   proposal: ProposalItem | null,
   verifications: ExternalVerificationItem[] = []
@@ -14,39 +52,45 @@ export function getProposalDocuments(
     list.push(...proposal.documents);
   }
 
-  // 2. Primary proposal document (from document_name / document_url)
-  const primaryName = proposal.document_name || `${proposal.title.replace(/[^a-zA-Z0-9]/g, '_')}_Budget_and_Safety_Proposal.pdf`;
-  const primaryUrl = proposal.document_url || '';
-  const alreadyHasPrimary = list.some((d) => d.name === primaryName || d.type === 'budget');
+  // 2. Primary uploaded proposal document (only if actually attached)
+  const hasPrimaryDoc = Boolean(proposal.document_name?.trim() || proposal.document_url?.trim());
+  if (hasPrimaryDoc) {
+    const primaryUrl = (proposal.document_url || '').trim();
+    const primaryName =
+      (proposal.document_name || '').trim() ||
+      deriveFilenameFromUrl(primaryUrl, `${proposal.code}_Proposal_Document.pdf`);
+    const alreadyHasPrimary = list.some((d) => d.name === primaryName || d.type === 'budget');
 
-  if (!alreadyHasPrimary) {
-    list.unshift({
-      id: `doc-budget-${proposal.id}`,
-      name: primaryName,
-      url: primaryUrl,
-      type: 'budget',
-      category_label: 'Budget & Safety Proposal PDF',
-      size: '428 KB',
-      uploaded_at: proposal.submitted_at || 'Nov 2026',
-      verified: proposal.status === 'Approved' || proposal.status === 'Higher Authority' || proposal.stage >= 3,
-    });
+    if (!alreadyHasPrimary) {
+      list.unshift({
+        id: `doc-budget-${proposal.id}`,
+        name: primaryName,
+        url: primaryUrl,
+        type: 'budget',
+        category_label: 'Proposal & Budget Document',
+        size: estimateDataUrlSize(primaryUrl) || 'Attached file',
+        uploaded_at: proposal.submitted_at || 'Submitted',
+        verified: proposal.status === 'Approved' || proposal.status === 'Higher Authority' || proposal.stage >= 3,
+      });
+    }
   }
 
-  // 3. External Body Clearance Letters from Supabase external_verifications (when provided)
+  // 3. External Body Clearance Letters from Supabase external_verifications (only actual records)
   const matchingVerifications = verifications.filter(
     (v) => v.proposal_id === proposal.id || v.proposal_code === proposal.code
   );
 
   matchingVerifications.forEach((ver) => {
+    if (!ver.document_name?.trim() && !ver.document_url?.trim()) return;
     const exists = list.some((d) => d.name === ver.document_name);
     if (!exists) {
       list.push({
         id: `doc-ext-${ver.id}`,
-        name: ver.document_name,
+        name: ver.document_name || deriveFilenameFromUrl(ver.document_url || '', `${ver.reference_no}.pdf`),
         url: ver.document_url || '',
         type: 'clearance',
         category_label: 'External Authority Clearance Letter',
-        size: '315 KB',
+        size: estimateDataUrlSize(ver.document_url) || 'Attached file',
         uploaded_at: ver.submitted_at,
         issuer: ver.issuer,
         reference_no: ver.reference_no,
@@ -55,36 +99,22 @@ export function getProposalDocuments(
     }
   });
 
-  if (
-    proposal.external_approval &&
-    proposal.external_approval.toLowerCase().includes('yes') &&
-    !list.some((d) => d.type === 'clearance')
-  ) {
-    list.push({
-      id: `doc-ext-${proposal.id}`,
-      name: `${proposal.club_name.replace(/[^a-zA-Z0-9]/g, '_')}_External_Clearance_Permit.pdf`,
-      url: '',
-      type: 'clearance',
-      category_label: 'External Body Clearance Permit',
-      size: '280 KB',
-      uploaded_at: proposal.submitted_at,
-      issuer: 'University Facilities & External Regulatory Board',
-      reference_no: `EXT-${proposal.code.slice(-4)}-26`,
-      verified: proposal.stage >= 3,
-    });
-  }
-
-  // 4. Official Flyer / Poster Asset
-  const flyerUrl = proposal.image_url || getEventFlyerImage(proposal);
-  if (flyerUrl && !list.some((d) => d.type === 'flyer')) {
+  // 4. Uploaded Event Flyer / Poster (only when an actual custom flyer was uploaded, not stock fallback)
+  const flyerUrl = (proposal.image_url || '').trim();
+  if (isUploadedFlyerUrl(flyerUrl) && !list.some((d) => d.type === 'flyer')) {
+    const ext = flyerUrl.startsWith('data:image/jpeg')
+      ? 'jpg'
+      : flyerUrl.startsWith('data:image/webp')
+      ? 'webp'
+      : 'png';
     list.push({
       id: `doc-flyer-${proposal.id}`,
-      name: `${proposal.code}_Official_Event_Flyer.png`,
+      name: deriveFilenameFromUrl(flyerUrl, `${proposal.code}_Event_Flyer.${ext}`),
       url: flyerUrl,
       type: 'flyer',
       category_label: 'Event Flyer / Public Poster',
-      size: '860 KB',
-      uploaded_at: proposal.submitted_at,
+      size: estimateDataUrlSize(flyerUrl) || 'Uploaded image',
+      uploaded_at: proposal.submitted_at || 'Submitted',
       verified: true,
     });
   }

@@ -2,41 +2,64 @@ import React, { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
+import { clubNamesMatch } from '../utils/governance';
 import { WorkspaceSidebarShell, SidebarNavItem } from './WorkspaceSidebarShell';
 
 export const OrganizerSidebar: React.FC = () => {
   const { user } = useAuth();
   const location = useLocation();
-  const [pendingProposalsCount, setPendingProposalsCount] = useState(0);
-  const [pendingRegistrationsCount, setPendingRegistrationsCount] = useState(0);
-  const [pendingRefundsCount, setPendingRefundsCount] = useState(0);
-  const [pendingMembersCount, setPendingMembersCount] = useState(0);
+  const [pendingProposalsCount, setPendingProposalsCount] = useState<number | undefined>(undefined);
+  const [pendingRegistrationsCount, setPendingRegistrationsCount] = useState<number | undefined>(undefined);
+  const [pendingRefundsCount, setPendingRefundsCount] = useState<number | undefined>(undefined);
+  const [pendingMembersCount, setPendingMembersCount] = useState<number | undefined>(undefined);
 
   useEffect(() => {
     let active = true;
     const fetchCounts = async () => {
       try {
-        const [proposals, registrations, refunds, members] = await Promise.all([
-          dataService.getProposals(),
+        const [proposals, events, registrations, refunds, members] = await Promise.all([
+          dataService.getProposalsScoped({
+            role: 'organizer',
+            clubId: user?.club_id,
+            clubName: user?.club_name,
+          }),
+          dataService.getAllEventsForManagement(),
           dataService.getRegistrations(),
           dataService.getRefundRequests(),
           dataService.getClubMembers(user?.club_id || 'club-sports'),
         ]);
         if (!active) return;
+
+        // Only count proposals requiring direct organizer action (revisions or ready to publish)
         const actionableProposals = proposals.filter(
-          (p) =>
-            p.status === 'Revision Requested' ||
-            p.status === 'Approved' ||
-            p.status === 'Higher Authority' ||
-            p.status === 'In Review' ||
-            p.status === 'Committee Review' ||
-            p.status === 'Pending Review'
+          (p) => p.status === 'Revision Requested' || p.status === 'Approved'
         ).length;
         setPendingProposalsCount(actionableProposals);
 
-        setPendingRegistrationsCount(registrations.filter((r) => r.status === 'pending').length);
+        const clubEventIds = new Set(
+          events
+            .filter(
+              (e) =>
+                (!user?.club_id && !user?.club_name) ||
+                (user?.club_id && e.club_id === user.club_id) ||
+                (user?.club_name && clubNamesMatch(e.club_name, user.club_name))
+            )
+            .map((e) => e.id)
+        );
+
+        setPendingRegistrationsCount(
+          registrations.filter(
+            (r) => r.status === 'pending' && (clubEventIds.size === 0 || clubEventIds.has(r.event_id))
+          ).length
+        );
         setPendingRefundsCount(
-          refunds.filter((r) => r.status === 'Requested' || r.status === 'Under Review').length
+          refunds.filter(
+            (r) =>
+              (r.status === 'Requested' || r.status === 'Under Review') &&
+              ((!user?.club_id && !user?.club_name) ||
+                (r.event_id && clubEventIds.has(r.event_id)) ||
+                (user?.club_name && clubNamesMatch(r.club_name, user.club_name)))
+          ).length
         );
         setPendingMembersCount(members.filter((m) => m.status === 'Pending').length);
       } catch (err) {
@@ -44,21 +67,21 @@ export const OrganizerSidebar: React.FC = () => {
       }
     };
     fetchCounts();
-    const unsub = dataService.subscribe(fetchCounts, ['proposals', 'registrations', 'finance', 'clubs']);
+    const unsub = dataService.subscribe(fetchCounts, ['proposals', 'events', 'registrations', 'finance', 'clubs']);
     return () => {
       active = false;
       unsub();
     };
-  }, [location.pathname, user?.club_id]);
+  }, [location.pathname, user?.club_id, user?.club_name]);
 
   const navItems: SidebarNavItem[] = [
     { label: 'Dashboard', to: '/organizer', icon: 'dashboard', exact: true },
-    { label: 'Proposals', to: '/organizer/proposals', icon: 'description', badge: pendingProposalsCount || undefined },
+    { label: 'Proposals', to: '/organizer/proposals', icon: 'description', badge: pendingProposalsCount },
     { label: 'Events', to: '/organizer/events', icon: 'event' },
-    { label: 'Registrations', to: '/organizer/registrations', icon: 'how_to_reg', badge: pendingRegistrationsCount || undefined },
+    { label: 'Registrations', to: '/organizer/registrations', icon: 'how_to_reg', badge: pendingRegistrationsCount },
     { label: 'QR Attendance', to: '/organizer/attendance', icon: 'qr_code_scanner' },
-    { label: 'Refunds & Finance', to: '/organizer/refunds', icon: 'payments', badge: pendingRefundsCount || undefined },
-    { label: 'Club & Members', to: '/organizer/members', icon: 'groups', badge: pendingMembersCount || undefined },
+    { label: 'Refunds & Finance', to: '/organizer/refunds', icon: 'payments', badge: pendingRefundsCount },
+    { label: 'Club & Members', to: '/organizer/members', icon: 'groups', badge: pendingMembersCount },
   ];
 
   return (

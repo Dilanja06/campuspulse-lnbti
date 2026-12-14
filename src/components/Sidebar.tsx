@@ -11,8 +11,8 @@ interface SidebarProps {
 export const Sidebar: React.FC<SidebarProps> = ({ registrationCount }) => {
   const location = useLocation();
   const { user } = useAuth();
-  const [activeRegCount, setActiveRegCount] = useState(0);
-  const [pendingPayCount, setPendingPayCount] = useState(0);
+  const [activeRegCount, setActiveRegCount] = useState<number | undefined>(undefined);
+  const [pendingPayCount, setPendingPayCount] = useState<number | undefined>(undefined);
 
   useEffect(() => {
     let active = true;
@@ -49,7 +49,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ registrationCount }) => {
     { to: '/calendar', label: 'Calendar', icon: 'calendar_month' },
     { to: '/my-registrations', label: 'My Registrations', icon: 'confirmation_number', badge: resolvedRegBadge },
     { to: '/clubs', label: 'Clubs', icon: 'groups' },
-    { to: '/payment', label: 'Payments', icon: 'receipt_long', badge: pendingPayCount > 0 ? pendingPayCount : undefined },
+    { to: '/payment', label: 'Payments', icon: 'receipt_long', badge: pendingPayCount },
     { to: '/refund-status', label: 'Refunds', icon: 'currency_exchange' },
     { to: '/my-badges', label: 'Badges', icon: 'workspace_premium' },
     { to: '/my-profile', label: 'Profile', icon: 'person' },

@@ -148,7 +148,7 @@ export const CreateEventProposal: React.FC = () => {
         hold_duration: holdDuration,
         require_manual_approval: requireManualApproval,
         external_approval: externalApproval,
-        image_url: imageUrl || fallbackPreviewImg,
+        image_url: imageUrl.trim() || undefined,
         description: description.trim() || `${selectedClub} official campus event proposal.`,
         refund_policy: refundPolicy,
         document_name: documentName || undefined,

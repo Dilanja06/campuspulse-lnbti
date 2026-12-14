@@ -30,6 +30,10 @@ export const ProposalDetails: React.FC = () => {
   const [revisionNote, setRevisionNote] = useState('');
   const [documentName, setDocumentName] = useState('');
   const [documentUrl, setDocumentUrl] = useState('');
+  const [flyerUrl, setFlyerUrl] = useState('');
+  const [flyerName, setFlyerName] = useState('');
+  const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [uploadingFlyer, setUploadingFlyer] = useState(false);
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [activeDocument, setActiveDocument] = useState<ProposalDocument | null>(null);
@@ -52,6 +56,8 @@ export const ProposalDetails: React.FC = () => {
         setDescription(prop.description || prop.purpose || '');
         setDocumentName(prop.document_name || '');
         setDocumentUrl(prop.document_url || '');
+        setFlyerUrl(prop.image_url || '');
+        setFlyerName('');
       }
     } finally {
       setLoading(false);
@@ -65,18 +71,36 @@ export const ProposalDetails: React.FC = () => {
   const handleDocumentUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setUploadingDoc(true);
     try {
       const uploaded = await dataService.uploadAsset(file, 'documents');
       setDocumentName(uploaded.name);
       setDocumentUrl(uploaded.url);
-    } catch (err) {
+    } catch {
       setActionMsg({ type: 'error', text: 'Failed to attach updated document.' });
+    } finally {
+      setUploadingDoc(false);
+    }
+  };
+
+  const handleFlyerUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingFlyer(true);
+    try {
+      const uploaded = await dataService.uploadAsset(file, 'flyers');
+      setFlyerUrl(uploaded.url);
+      setFlyerName(uploaded.name);
+    } catch {
+      setActionMsg({ type: 'error', text: 'Failed to upload updated event flyer.' });
+    } finally {
+      setUploadingFlyer(false);
     }
   };
 
   const handleResubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!proposal) return;
+    if (!proposal || uploadingDoc || uploadingFlyer) return;
     setSaving(true);
     setActionMsg(null);
     try {
@@ -89,6 +113,7 @@ export const ProposalDetails: React.FC = () => {
         budget: Number(budget) || proposal.budget,
         description,
         comment: revisionNote || 'Officer revised details and resubmitted for review.',
+        image_url: flyerUrl.trim() || proposal.image_url,
         document_name: documentName || proposal.document_name,
         document_url: documentUrl || proposal.document_url,
       }, {
@@ -163,7 +188,10 @@ export const ProposalDetails: React.FC = () => {
     );
   }
 
-  const canRevise = proposal.status === 'Revision Requested' || proposal.status === 'Draft';
+  const canRevise =
+    proposal.status === 'Revision Requested' ||
+    proposal.status === 'Draft' ||
+    proposal.status === 'Pending Review';
   const isApproved = proposal.status === 'Approved' || proposal.status === 'Approved & Published';
   const isAlreadyPublished = proposal.status === 'Approved & Published';
 
@@ -204,7 +232,13 @@ export const ProposalDetails: React.FC = () => {
                 className="inline-flex items-center gap-xs px-md py-sm rounded bg-warning-container text-on-warning-container font-label text-label-md font-semibold cursor-pointer border-0"
               >
                 <span className="material-symbols-outlined text-[18px]">edit_note</span>
-                <span>{editMode ? 'Cancel Editing' : 'Revise & Resubmit'}</span>
+                <span>
+                  {editMode
+                    ? 'Cancel Editing'
+                    : proposal.status === 'Pending Review'
+                    ? 'Edit Before Approval'
+                    : 'Revise & Resubmit'}
+                </span>
               </button>
             )}
 
@@ -352,19 +386,55 @@ export const ProposalDetails: React.FC = () => {
                   />
                 </label>
 
-                <label className="flex flex-col gap-xs">
-                  <span className="font-label text-label-md text-light-on-surface font-semibold">Attach Revised Proposal PDF (Optional)</span>
-                  <input type="file" accept=".pdf,.png,.jpg,.jpeg" onChange={handleDocumentUpload} className="text-body-sm" />
-                  {documentName && <span className="text-label-sm text-light-primary">Attached: {documentName}</span>}
-                </label>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-md">
+                  <div className="flex flex-col gap-xs p-md border border-dashed border-light-outline rounded bg-light-surface-container-low/40">
+                    <span className="font-label text-label-md text-light-on-surface font-semibold">
+                      Event Flyer / Cover Image (Optional)
+                    </span>
+                    <input type="file" accept="image/*" onChange={handleFlyerUpload} className="text-body-sm" />
+                    {uploadingFlyer && <span className="text-label-sm text-light-primary">Uploading flyer...</span>}
+                    {flyerName ? (
+                      <span className="text-label-sm text-success">Uploaded: {flyerName}</span>
+                    ) : flyerUrl ? (
+                      <span className="text-label-sm text-light-on-surface-variant">Existing flyer attached</span>
+                    ) : null}
+                    <input
+                      type="url"
+                      value={flyerUrl.startsWith('data:') ? '' : flyerUrl}
+                      onChange={(e) => {
+                        setFlyerUrl(e.target.value);
+                        setFlyerName('');
+                      }}
+                      placeholder={
+                        flyerUrl.startsWith('data:')
+                          ? 'Custom flyer uploaded'
+                          : 'Or paste HTTPS image URL...'
+                      }
+                      className="px-sm py-xs rounded border border-light-outline-variant bg-light-surface-container-lowest text-body-sm mt-xs"
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-xs p-md border border-dashed border-light-outline rounded bg-light-surface-container-low/40">
+                    <span className="font-label text-label-md text-light-on-surface font-semibold">
+                      Budget &amp; Safety Proposal PDF (Optional)
+                    </span>
+                    <input type="file" accept=".pdf,.doc,.docx,image/*" onChange={handleDocumentUpload} className="text-body-sm" />
+                    {uploadingDoc && <span className="text-label-sm text-light-primary">Uploading document...</span>}
+                    {documentName && <span className="text-label-sm text-success">Attached: {documentName}</span>}
+                  </div>
+                </div>
 
                 <div className="flex justify-end gap-sm pt-sm">
                   <button
                     type="submit"
-                    disabled={saving}
-                    className="px-lg py-sm rounded bg-light-primary text-light-on-primary font-label text-label-md font-semibold cursor-pointer border-0"
+                    disabled={saving || uploadingDoc || uploadingFlyer}
+                    className="px-lg py-sm rounded bg-light-primary text-light-on-primary font-label text-label-md font-semibold cursor-pointer border-0 disabled:opacity-50"
                   >
-                    {saving ? 'Submitting Revision...' : 'Submit Revision to Coordinator'}
+                    {uploadingDoc || uploadingFlyer
+                      ? 'Uploading Files...'
+                      : saving
+                      ? 'Submitting Revision...'
+                      : 'Submit Revision to Coordinator'}
                   </button>
                 </div>
               </form>
@@ -432,7 +502,11 @@ export const ProposalDetails: React.FC = () => {
                 </div>
 
                 <div className="flex flex-col gap-sm">
-                  {getProposalDocuments(proposal).map((doc) => (
+                  {getProposalDocuments(proposal).length === 0 ? (
+                    <div className="p-md rounded-lg bg-light-surface-container-low/40 border border-dashed border-light-outline-variant text-center font-body text-body-sm text-light-on-surface-variant">
+                      No supporting documents or flyers were attached to this proposal.
+                    </div>
+                  ) : getProposalDocuments(proposal).map((doc) => (
                     <div
                       key={doc.id}
                       className="p-md rounded-lg bg-light-surface-container-low/40 border border-light-outline-variant flex flex-col sm:flex-row sm:items-center justify-between gap-md"
