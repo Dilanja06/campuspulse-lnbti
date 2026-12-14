@@ -64,6 +64,53 @@ export function requireGovernanceActor(
   return { ok: true };
 }
 
+const CLUB_STOP_WORDS = new Set([
+  'university',
+  'lnbti',
+  'club',
+  'clubs',
+  'society',
+  'societies',
+  'council',
+  'student',
+  'students',
+  'branch',
+  'chapter',
+  'of',
+  'the',
+  'and',
+  'colombo',
+]);
+
+export function canonicalClubKey(name?: string): string {
+  const raw = (name || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').trim();
+  if (!raw) return '';
+  const tokens = raw.split(/\s+/).filter((w) => w.length > 0 && !CLUB_STOP_WORDS.has(w));
+  return tokens.length > 0 ? tokens.join(' ') : raw;
+}
+
+/**
+ * Matches equivalent club names across `clubs` ("University Sports Council") and
+ * `official_clubs` ("Sports Club") without permitting cross-club matches.
+ */
+export function clubNamesMatch(a?: string, b?: string): boolean {
+  const left = (a || '').trim().toLowerCase();
+  const right = (b || '').trim().toLowerCase();
+  if (!left || !right) return false;
+  if (left === right) return true;
+  const keyA = canonicalClubKey(left);
+  const keyB = canonicalClubKey(right);
+  return Boolean(keyA && keyB && keyA === keyB);
+}
+
+export function isClubAssignedToCoordinator(
+  clubName: string | undefined,
+  assignedClubNames: string[]
+): boolean {
+  if (assignedClubNames.length === 0) return true;
+  return assignedClubNames.some((assigned) => clubNamesMatch(assigned, clubName));
+}
+
 /** Coordinator may only review proposals from clubs assigned to them. */
 export function coordinatorMayReview(
   coordinatorName: string,
@@ -71,9 +118,7 @@ export function coordinatorMayReview(
   proposal: Pick<ProposalItem, 'club_name' | 'code'>,
 ): GuardResult {
   if (assignedClubNames.length === 0) return { ok: true }; // unconfigured = legacy open queue
-  const mine = assignedClubNames.some(
-    (c) => c.toLowerCase() === (proposal.club_name || '').toLowerCase(),
-  );
+  const mine = isClubAssignedToCoordinator(proposal.club_name, assignedClubNames);
   if (!mine) {
     return {
       ok: false,

@@ -8,6 +8,7 @@ import { getProposalDocuments } from '../../utils/documentUtils';
 import { dataService } from '../../services/dataService';
 import { useAuth } from '../../context/AuthContext';
 import { formatTimeGreeting } from '../../utils/greeting';
+import { isClubAssignedToCoordinator } from '../../utils/governance';
 
 export const CoordinatorDashboard: React.FC = () => {
   const { user } = useAuth();
@@ -16,28 +17,35 @@ export const CoordinatorDashboard: React.FC = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
     const loadData = async () => {
       try {
         const [propData, clubsData] = await Promise.all([
           dataService.getProposals(),
           dataService.getOfficialClubs(),
         ]);
+        if (!active) return;
         const mine = clubsData
           .filter((c) => (c.coordinator || '').toLowerCase() === (user?.name || '').toLowerCase())
-          .map((c) => c.name.toLowerCase());
+          .map((c) => c.name);
         setProposals(
           mine.length === 0
             ? propData
-            : propData.filter((p) => mine.includes((p.club_name || '').toLowerCase()))
+            : propData.filter((p) => isClubAssignedToCoordinator(p.club_name, mine))
         );
         setOfficialClubs(clubsData);
       } catch (err) {
         console.error('Error loading coordinator dashboard:', err);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
     loadData();
+    const unsub = dataService.subscribe(loadData, ['proposals', 'admin']);
+    return () => {
+      active = false;
+      unsub();
+    };
   }, [user?.name]);
 
   const pendingReviews = proposals.filter((p) => p.status === 'Pending Review');

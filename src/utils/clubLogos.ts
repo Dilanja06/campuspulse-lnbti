@@ -1,3 +1,19 @@
+export interface ClubLogoPreset {
+  id: string;
+  label: string;
+  src: string;
+  accentBar: string;
+}
+
+export const CLUB_LOGO_PRESETS: ClubLogoPreset[] = [
+  { id: 'sports', label: 'Sports Council', src: '/club-logos/sports.svg', accentBar: 'bg-[#D9232D]' },
+  { id: 'ieee', label: 'IEEE / Tech', src: '/club-logos/ieee.svg', accentBar: 'bg-[#1D4ED8]' },
+  { id: 'robotics', label: 'Robotics & AI', src: '/club-logos/robotics.svg', accentBar: 'bg-[#653A8F]' },
+  { id: 'rotaract', label: 'Community / Service', src: '/club-logos/rotaract.svg', accentBar: 'bg-[#BE185D]' },
+  { id: 'drama', label: 'Drama & Arts', src: '/club-logos/drama.svg', accentBar: 'bg-[#7E22CE]' },
+  { id: 'astronomy', label: 'Astronomy & Science', src: '/club-logos/astronomy.svg', accentBar: 'bg-[#334155]' },
+];
+
 export interface ClubBrandVisual {
   logoSrc: string | null;
   bannerGradient: string;
@@ -35,10 +51,11 @@ export function getClubBrand(club: ClubIdentityInput): ClubBrandVisual {
   const initials = deriveInitials(club.name);
 
   if (club.logo_url) {
+    const matchedPreset = CLUB_LOGO_PRESETS.find((p) => p.src === club.logo_url);
     return {
       logoSrc: club.logo_url,
       bannerGradient: 'from-light-surface-container-low to-light-surface-container-low',
-      accentBar: 'bg-light-primary',
+      accentBar: matchedPreset?.accentBar || 'bg-light-primary',
       ringColor: 'ring-light-outline-variant',
       fallbackGradient: 'from-[#D9232D] to-[#991B1B]',
       initials,

@@ -4,10 +4,12 @@ import { AdminLayout } from '../../components/AdminLayout';
 import { StatusChip } from '../../components/StatusChip';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { BadgeEmblem } from '../../components/BadgeEmblem';
+import { BadgeEditorModal } from '../../components/BadgeEditorModal';
 import { ListSkeleton } from '../../components/LoadingSkeleton';
 import {
   AuditLog,
   BadgeItem,
+  ClubItem,
   ClubPostItem,
   SupportRequestItem,
   SystemConfigSettings,
@@ -99,6 +101,7 @@ export const SystemConfig: React.FC = () => {
 
   const [posts, setPosts] = useState<ClubPostItem[]>([]);
   const [badges, setBadges] = useState<BadgeItem[]>([]);
+  const [clubs, setClubs] = useState<ClubItem[]>([]);
   const [tickets, setTickets] = useState<SupportRequestItem[]>([]);
   const [configAudits, setConfigAudits] = useState<AuditLog[]>([]);
 
@@ -111,7 +114,10 @@ export const SystemConfig: React.FC = () => {
   const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [postToHide, setPostToHide] = useState<ClubPostItem | null>(null);
+  const [badgeEditorOpen, setBadgeEditorOpen] = useState(false);
+  const [editingBadge, setEditingBadge] = useState<BadgeItem | null>(null);
   const [badgeToRevoke, setBadgeToRevoke] = useState<BadgeItem | null>(null);
+  const [badgeToDelete, setBadgeToDelete] = useState<BadgeItem | null>(null);
   const [ticketToResolve, setTicketToResolve] = useState<SupportRequestItem | null>(null);
 
   useEffect(() => {
@@ -132,12 +138,13 @@ export const SystemConfig: React.FC = () => {
 
   const loadAll = async (preserveDraft = false) => {
     try {
-      const [c, p, b, t, a] = await Promise.all([
+      const [c, p, b, t, a, cl] = await Promise.all([
         dataService.getSystemConfig(),
         dataService.getClubPosts(true),
         dataService.getBadges(),
         dataService.getSupportRequests(),
         dataService.getAuditLogs(),
+        dataService.getClubs(),
       ]);
       setSavedConfig(c);
       if (!preserveDraft) {
@@ -146,6 +153,7 @@ export const SystemConfig: React.FC = () => {
       setPosts(p);
       setBadges(b);
       setTickets(t);
+      setClubs(cl);
       setConfigAudits(a.filter((log) => log.target === 'SYS-CONFIG').slice(0, 5));
     } finally {
       setLoading(false);
@@ -280,6 +288,28 @@ export const SystemConfig: React.FC = () => {
     setFeedback({ tone: 'success', text: `Credential ${badgeToRevoke.code} revoked.` });
     setBadgeToRevoke(null);
     await loadAll(true);
+  };
+
+  const handleRestoreBadge = async (badge: BadgeItem) => {
+    const res = await dataService.updateBadge(badge.id, {
+      code: badge.code,
+      name: badge.name,
+      status: 'Issued',
+    });
+    if (res.ok) {
+      setFeedback({ tone: 'success', text: `Restored badge ${badge.code} to Issued.` });
+      await loadAll(true);
+    }
+  };
+
+  const confirmDeleteBadge = async () => {
+    if (!badgeToDelete) return;
+    const ok = await dataService.deleteBadge(badgeToDelete.id);
+    if (ok) {
+      setFeedback({ tone: 'success', text: `Removed badge ${badgeToDelete.code} (${badgeToDelete.name}).` });
+      await loadAll(true);
+    }
+    setBadgeToDelete(null);
   };
 
   const confirmResolveTicket = async (reply?: string) => {
@@ -844,30 +874,44 @@ export const SystemConfig: React.FC = () => {
         {/* TAB 3: Badge Control */}
         {activeTab === 'badges' && (
           <div className="flex flex-col gap-md">
-            <div className="flex flex-col sm:flex-row gap-sm items-stretch sm:items-center justify-between">
-              <input
-                type="search"
-                value={badgeSearch}
-                onChange={(e) => setBadgeSearch(e.target.value)}
-                placeholder="Search badges by code, title, or club..."
-                className="px-md py-sm rounded border border-light-outline bg-light-surface-container-lowest sm:w-80 font-body text-body-md"
-              />
-              <div className="flex flex-wrap gap-xs">
-                {(['All', 'Issued', 'Requirements Pending', 'Revoked'] as const).map((st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => setBadgeStatusFilter(st)}
-                    className={`px-md py-xs rounded-full font-label text-label-md border cursor-pointer ${
-                      badgeStatusFilter === st
-                        ? 'bg-light-primary text-light-on-primary border-light-primary'
-                        : 'bg-light-surface-container-lowest text-light-on-surface-variant border-light-outline-variant'
-                    }`}
-                  >
-                    {st}
-                  </button>
-                ))}
+            <div className="flex flex-col lg:flex-row gap-sm items-stretch lg:items-center justify-between">
+              <div className="flex flex-col sm:flex-row gap-sm items-stretch sm:items-center">
+                <input
+                  type="search"
+                  value={badgeSearch}
+                  onChange={(e) => setBadgeSearch(e.target.value)}
+                  placeholder="Search badges by code, title, or club..."
+                  className="px-md py-sm rounded border border-light-outline bg-light-surface-container-lowest sm:w-80 font-body text-body-md"
+                />
+                <div className="flex flex-wrap gap-xs">
+                  {(['All', 'Issued', 'Requirements Pending', 'Revoked'] as const).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setBadgeStatusFilter(st)}
+                      className={`px-md py-xs rounded-full font-label text-label-md border cursor-pointer ${
+                        badgeStatusFilter === st
+                          ? 'bg-light-primary text-light-on-primary border-light-primary'
+                          : 'bg-light-surface-container-lowest text-light-on-surface-variant border-light-outline-variant'
+                      }`}
+                    >
+                      {st}
+                    </button>
+                  ))}
+                </div>
               </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingBadge(null);
+                  setBadgeEditorOpen(true);
+                }}
+                className="inline-flex items-center justify-center gap-xs px-md py-sm rounded bg-light-primary text-light-on-primary font-label text-label-md font-semibold border-0 cursor-pointer shrink-0"
+              >
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+                <span>Issue Badge</span>
+              </button>
             </div>
 
             <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md divide-y divide-light-outline-variant">
@@ -886,6 +930,11 @@ export const SystemConfig: React.FC = () => {
                         </span>
                         <h3 className="font-title text-title-md text-light-on-surface font-bold m-0">{b.name}</h3>
                         <span className="font-body text-body-sm text-light-on-surface-variant">{b.club}</span>
+                        {b.description && (
+                          <p className="font-body text-body-xs text-light-on-surface-variant m-0 mt-0.5 line-clamp-1">
+                            {b.description}
+                          </p>
+                        )}
                         {b.status === 'Revoked' && b.revoke_reason && (
                           <span className="block font-label text-label-sm text-light-on-error-container mt-0.5">
                             Revoked: {b.revoke_reason}
@@ -893,17 +942,43 @@ export const SystemConfig: React.FC = () => {
                         )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-sm shrink-0">
+                    <div className="flex flex-wrap items-center gap-xs shrink-0">
                       <StatusChip label={b.status} status={b.status} />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingBadge(b);
+                          setBadgeEditorOpen(true);
+                        }}
+                        className="px-sm py-xs rounded border border-light-outline-variant bg-transparent text-light-on-surface font-label text-label-sm font-semibold cursor-pointer hover:bg-light-surface-container-low"
+                      >
+                        Edit
+                      </button>
                       {b.status === 'Issued' && (
                         <button
                           type="button"
                           onClick={() => setBadgeToRevoke(b)}
-                          className="px-sm py-xs rounded bg-light-error-container text-light-on-error-container font-label text-label-sm font-semibold border-0 cursor-pointer"
+                          className="px-sm py-xs rounded bg-warning-container text-on-warning-container font-label text-label-sm font-semibold border-0 cursor-pointer"
                         >
-                          Revoke Badge
+                          Revoke
                         </button>
                       )}
+                      {b.status === 'Revoked' && (
+                        <button
+                          type="button"
+                          onClick={() => handleRestoreBadge(b)}
+                          className="px-sm py-xs rounded bg-success-container text-on-success-container font-label text-label-sm font-semibold border-0 cursor-pointer"
+                        >
+                          Restore
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setBadgeToDelete(b)}
+                        className="px-sm py-xs rounded bg-light-error-container/70 text-light-on-error-container font-label text-label-sm font-semibold border-0 cursor-pointer hover:bg-light-error-container"
+                      >
+                        Delete
+                      </button>
                     </div>
                   </div>
                 ))
@@ -1015,6 +1090,34 @@ export const SystemConfig: React.FC = () => {
         inputRequired
         onConfirm={confirmRevokeBadge}
         onCancel={() => setBadgeToRevoke(null)}
+      />
+
+      <BadgeEditorModal
+        isOpen={badgeEditorOpen}
+        editingBadge={editingBadge}
+        clubNames={clubs.map((c) => c.name)}
+        onClose={() => {
+          setBadgeEditorOpen(false);
+          setEditingBadge(null);
+        }}
+        onSaved={async (msg) => {
+          setFeedback({ tone: 'success', text: msg });
+          await loadAll(true);
+        }}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(badgeToDelete)}
+        title="Delete Badge Record"
+        message={
+          badgeToDelete
+            ? `Permanently delete badge ${badgeToDelete.code} (${badgeToDelete.name})? This action is recorded in the audit log.`
+            : ''
+        }
+        confirmLabel="Delete Badge"
+        isDanger
+        onConfirm={confirmDeleteBadge}
+        onCancel={() => setBadgeToDelete(null)}
       />
 
       <ConfirmModal

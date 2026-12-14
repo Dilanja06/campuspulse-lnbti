@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthContext';
 import { dataService } from '../../services/dataService';
 import { ProposalItem } from '../../types';
 import { getProposalDocuments } from '../../utils/documentUtils';
+import { isClubAssignedToCoordinator } from '../../utils/governance';
 
 export const ProposalReviewQueue: React.FC = () => {
   const { user } = useAuth();
@@ -16,6 +17,7 @@ export const ProposalReviewQueue: React.FC = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
     const fetchProposals = async () => {
       try {
         // C1 — coordinator sees only their assigned clubs' proposals.
@@ -23,23 +25,28 @@ export const ProposalReviewQueue: React.FC = () => {
           dataService.getProposals(),
           dataService.getOfficialClubs(),
         ]);
+        if (!active) return;
         const mine = official
           .filter((c) => (c.coordinator || '').toLowerCase() === (user?.name || '').toLowerCase())
           .map((c) => c.name);
         setAssignedClubs(mine);
-        const allowed = new Set(mine.map((c) => c.toLowerCase()));
         setProposals(
           mine.length === 0
             ? all
-            : all.filter((p) => allowed.has((p.club_name || '').toLowerCase())),
+            : all.filter((p) => isClubAssignedToCoordinator(p.club_name, mine)),
         );
       } catch (err) {
         console.warn('Error fetching review queue:', err);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
     fetchProposals();
+    const unsub = dataService.subscribe(fetchProposals, ['proposals', 'admin']);
+    return () => {
+      active = false;
+      unsub();
+    };
   }, [user?.name]);
 
   // C-clarity — Pending matches only actionable items (excludes revisions,

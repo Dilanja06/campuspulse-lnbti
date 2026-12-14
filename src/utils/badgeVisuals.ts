@@ -1,5 +1,72 @@
 import { BadgeItem } from '../types';
 
+export interface BadgeArtworkPreset {
+  id: string;
+  label: string;
+  src: string;
+  accentBar: string;
+  tierLabel: string;
+  materialLabel: string;
+  fallbackIcon: string;
+}
+
+export const BADGE_ARTWORK_PRESETS: BadgeArtworkPreset[] = [
+  {
+    id: 'hackathon',
+    label: 'Gold Trophy',
+    src: '/badges/hackathon-finalist.svg',
+    accentBar: 'bg-[#D97706]',
+    tierLabel: 'Competition Honor',
+    materialLabel: 'Gold & Obsidian Enamel',
+    fallbackIcon: 'emoji_events',
+  },
+  {
+    id: 'athletic',
+    label: 'Athletic Medal',
+    src: '/badges/athletic-honor.svg',
+    accentBar: 'bg-[#D9232D]',
+    tierLabel: 'Athletic Citation',
+    materialLabel: 'Championship Gold & Crimson Ribbon',
+    fallbackIcon: 'military_tech',
+  },
+  {
+    id: 'service',
+    label: 'Service Rosette',
+    src: '/badges/community-service.svg',
+    accentBar: 'bg-[#BE185D]',
+    tierLabel: 'Service Distinction',
+    materialLabel: 'Rose Gold & Burgundy Rosette',
+    fallbackIcon: 'volunteer_activism',
+  },
+  {
+    id: 'tech',
+    label: 'Silver & Cobalt',
+    src: '/badges/tech-member.svg',
+    accentBar: 'bg-[#1D4ED8]',
+    tierLabel: 'Society Charter',
+    materialLabel: 'Brushed Silver & Cobalt Enamel',
+    fallbackIcon: 'bolt',
+  },
+  {
+    id: 'academic',
+    label: 'Academic Laurel',
+    src: '/badges/cultural-academic.svg',
+    accentBar: 'bg-[#7E22CE]',
+    tierLabel: 'Cultural & Academic Honor',
+    materialLabel: 'Royal Purple & Antique Gold',
+    fallbackIcon: 'workspace_premium',
+  },
+  {
+    id: 'verified',
+    label: 'LNBTI Shield',
+    src: '/badges/verified-participant.svg',
+    accentBar: 'bg-[#D9232D]',
+    tierLabel: 'Verified Attendance',
+    materialLabel: 'LNBTI Crimson & Platinum Shield',
+    fallbackIcon: 'verified',
+  },
+];
+
 export interface BadgeVisual {
   src: string;
   accentBar: string;
@@ -12,11 +79,45 @@ type BadgeIdentityInput = Pick<BadgeItem, 'name' | 'club' | 'type'> & {
   icon?: string;
 };
 
+function isCustomImageSource(value?: string): boolean {
+  if (!value) return false;
+  const trimmed = value.trim();
+  return (
+    trimmed.startsWith('/badges/') ||
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('data:image/')
+  );
+}
+
 /**
  * Resolve bespoke metallic/enamel medallion artwork and restrained card accent
  * for every student badge & co-curricular credential.
  */
 export function getBadgeVisual(badge: BadgeIdentityInput): BadgeVisual {
+  const rawIcon = (badge.icon || '').trim();
+
+  // Explicit built-in preset or custom uploaded badge image stored in `icon`
+  if (isCustomImageSource(rawIcon)) {
+    const preset = BADGE_ARTWORK_PRESETS.find((p) => p.src === rawIcon);
+    if (preset) {
+      return {
+        src: preset.src,
+        accentBar: preset.accentBar,
+        tierLabel: preset.tierLabel,
+        materialLabel: preset.materialLabel,
+        fallbackIcon: preset.fallbackIcon,
+      };
+    }
+    return {
+      src: rawIcon,
+      accentBar: 'bg-light-primary',
+      tierLabel: badge.type === 'Membership' ? 'Society Charter' : 'Verified Credential',
+      materialLabel: 'Custom Emblem',
+      fallbackIcon: 'workspace_premium',
+    };
+  }
+
   const name = (badge.name || '').toLowerCase();
   const club = (badge.club || '').toLowerCase();
   const icon = (badge.icon || '').toLowerCase();

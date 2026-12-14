@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
+import { isClubAssignedToCoordinator } from '../utils/governance';
 import { WorkspaceSidebarShell, SidebarNavItem } from './WorkspaceSidebarShell';
 
 export const CoordinatorSidebar: React.FC = () => {
@@ -13,19 +14,19 @@ export const CoordinatorSidebar: React.FC = () => {
     let active = true;
     const fetchCounts = async () => {
       try {
-        const proposals = await dataService.getProposals();
+        const [proposals, official] = await Promise.all([
+          dataService.getProposals(),
+          dataService.getOfficialClubs(),
+        ]);
         if (!active) return;
-        const pending = proposals.filter(
-          (p) =>
-            p.status === 'Pending Review' ||
-            (p.stage === 2 &&
-              p.status !== 'Revision Requested' &&
-              p.status !== 'Rejected' &&
-              p.status !== 'Higher Authority' &&
-              p.status !== 'Endorsed' &&
-              p.status !== 'Approved' &&
-              p.status !== 'Approved & Published')
-        ).length;
+        const mine = official
+          .filter((c) => (c.coordinator || '').toLowerCase() === (user?.name || '').toLowerCase())
+          .map((c) => c.name);
+        const scoped =
+          mine.length === 0
+            ? proposals
+            : proposals.filter((p) => isClubAssignedToCoordinator(p.club_name, mine));
+        const pending = scoped.filter((p) => p.status === 'Pending Review').length;
         setPendingReviewCount(pending);
       } catch (err) {
         console.warn('CoordinatorSidebar count error:', err);
@@ -37,7 +38,7 @@ export const CoordinatorSidebar: React.FC = () => {
       active = false;
       unsub();
     };
-  }, [location.pathname]);
+  }, [location.pathname, user?.name]);
 
   const navItems: SidebarNavItem[] = [
     { label: 'Dashboard', to: '/coordinator', icon: 'dashboard', exact: true },

@@ -8,24 +8,46 @@ import { ClubLogo } from '../components/ClubLogo';
 import { getBadgeVisual } from '../utils/badgeVisuals';
 import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
-import { BadgeItem } from '../types';
+import { BadgeItem, ClubItem } from '../types';
 
 type BadgeFilter = 'All' | 'Issued' | 'Requirements Pending' | 'Revoked';
 
 export const MyBadges: React.FC = () => {
   const { user } = useAuth();
   const [badges, setBadges] = useState<BadgeItem[]>([]);
+  const [clubs, setClubs] = useState<ClubItem[]>([]);
   const [selectedBadge, setSelectedBadge] = useState<BadgeItem | null>(null);
   const [statusFilter, setStatusFilter] = useState<BadgeFilter>('All');
   const [copiedCode, setCopiedCode] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    dataService.getBadges(user?.id).then((list) => {
-      setBadges(list);
-      setLoading(false);
-    });
+    let active = true;
+    const load = () => {
+      Promise.all([dataService.getBadges(user?.id), dataService.getClubs()]).then(([list, clubList]) => {
+        if (!active) return;
+        setBadges(list);
+        setClubs(clubList);
+        setLoading(false);
+      });
+    };
+    load();
+    const unsub = dataService.subscribe(load, ['clubs']);
+    return () => {
+      active = false;
+      unsub();
+    };
   }, [user?.id]);
+
+  const resolveClubLogoUrl = (clubName: string): string | undefined => {
+    const key = clubName.trim().toLowerCase();
+    return clubs.find(
+      (c) =>
+        c.name.trim().toLowerCase() === key ||
+        c.name.trim().toLowerCase().includes(key) ||
+        key.includes(c.name.trim().toLowerCase())
+    )?.logo_url;
+  };
 
   useEffect(() => {
     if (!selectedBadge) {
@@ -219,6 +241,7 @@ export const MyBadges: React.FC = () => {
                     <div className="inline-flex items-center gap-1.5 mt-0.5 px-2.5 py-1 rounded-full bg-light-surface-container-low border border-light-outline-variant/80">
                       <ClubLogo
                         name={badge.club}
+                        logoUrl={resolveClubLogoUrl(badge.club)}
                         size="sm"
                         highlighted={false}
                         className="!w-5 !h-5 !p-0.5 !rounded-sm !border-0 !bg-transparent"
@@ -358,6 +381,7 @@ export const MyBadges: React.FC = () => {
                       <dd className="m-0 mt-0.5 flex items-center gap-1.5 font-label text-label-md text-light-on-surface font-semibold">
                         <ClubLogo
                           name={selectedBadge.club}
+                          logoUrl={resolveClubLogoUrl(selectedBadge.club)}
                           size="sm"
                           highlighted={false}
                           className="!w-5 !h-5 !p-0.5 !rounded-sm !border-0 !bg-transparent"

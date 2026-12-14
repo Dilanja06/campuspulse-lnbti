@@ -248,7 +248,7 @@ export const TRACKED_SECTION_PREFIXES = [
 
 export async function uploadAsset(
   file: File,
-  folder: 'flyers' | 'documents' = 'flyers'
+  folder: 'flyers' | 'documents' | 'club-logos' | 'badges' = 'flyers'
 ): Promise<{ url: string; name: string }> {
   const cleanName = `${folder}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
   if (ensureSupabase('uploadAsset')) {

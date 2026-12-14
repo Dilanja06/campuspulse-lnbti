@@ -8,6 +8,7 @@ import { ClubLogo } from '../../components/ClubLogo';
 import { StatusChip } from '../../components/StatusChip';
 import { CardGridSkeleton } from '../../components/LoadingSkeleton';
 import { getClubBrand } from '../../utils/clubLogos';
+import { clubNamesMatch, isClubAssignedToCoordinator } from '../../utils/governance';
 
 export const AssignedClubs: React.FC = () => {
   const { user } = useAuth();
@@ -17,6 +18,7 @@ export const AssignedClubs: React.FC = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
     const loadData = async () => {
       try {
         const [offData, clubData, propData] = await Promise.all([
@@ -24,19 +26,26 @@ export const AssignedClubs: React.FC = () => {
           dataService.getClubs(),
           dataService.getProposals(),
         ]);
+        if (!active) return;
         // C1 — only clubs assigned to this coordinator.
         const mine = offData.filter(
           (c) => (c.coordinator || '').toLowerCase() === (user?.name || '').toLowerCase()
         );
-        const allowed = new Set((mine.length > 0 ? mine : offData).map((c) => c.name.toLowerCase()));
-        setOfficialClubs(mine.length > 0 ? mine : offData);
+        const visibleOfficial = mine.length > 0 ? mine : offData;
+        const allowedNames = visibleOfficial.map((c) => c.name);
+        setOfficialClubs(visibleOfficial);
         setClubs(clubData);
-        setProposals(propData.filter((p) => allowed.has((p.club_name || '').toLowerCase())));
+        setProposals(propData.filter((p) => isClubAssignedToCoordinator(p.club_name, allowedNames)));
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
     loadData();
+    const unsub = dataService.subscribe(loadData, ['proposals', 'admin', 'clubs']);
+    return () => {
+      active = false;
+      unsub();
+    };
   }, [user?.name]);
 
   return (
@@ -56,8 +65,8 @@ export const AssignedClubs: React.FC = () => {
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-lg">
             {officialClubs.map((off) => {
-              const matchingClub = clubs.find((c) => c.name === off.name);
-              const clubProps = proposals.filter((p) => p.club_name === off.name);
+              const matchingClub = clubs.find((c) => clubNamesMatch(c.name, off.name));
+              const clubProps = proposals.filter((p) => clubNamesMatch(p.club_name, off.name));
               const pendingCount = clubProps.filter((p) => p.status === 'Pending Review').length;
               const brand = getClubBrand({
                 id: matchingClub?.id || off.id,

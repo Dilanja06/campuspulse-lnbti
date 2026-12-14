@@ -75,6 +75,7 @@ CREATE TABLE public.clubs (
     status TEXT NOT NULL DEFAULT 'Not Joined',
     annual_fee NUMERIC NOT NULL DEFAULT 0,
     lead TEXT NOT NULL,
+    logo_url TEXT,
     committee JSONB DEFAULT '[]'::jsonb,
     announcements JSONB DEFAULT '[]'::jsonb,
     created_at TIMESTAMPTZ DEFAULT timezone('utc', now())

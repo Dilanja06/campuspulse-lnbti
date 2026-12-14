@@ -464,6 +464,14 @@ export function App() {
               }
             />
             <Route
+              path="/coordinator/proposals/:id"
+              element={
+                <ProtectedRoute allowedRoles={['coordinator']}>
+                  <ProposalReviewRouting />
+                </ProtectedRoute>
+              }
+            />
+            <Route
               path="/coordinator/proposals/:id/review"
               element={
                 <ProtectedRoute allowedRoles={['coordinator']}>

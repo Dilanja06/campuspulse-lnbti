@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { BadgeItem } from '../types';
 import { getBadgeVisual } from '../utils/badgeVisuals';
 
@@ -47,6 +47,10 @@ export const BadgeEmblem: React.FC<BadgeEmblemProps> = ({
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
   const visual = getBadgeVisual(badge);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [visual.src]);
   const dims = SIZE_MAP[size];
 
   const isPending = badge.status === 'Requirements Pending';

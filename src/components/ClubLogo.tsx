@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { getClubBrand } from '../utils/clubLogos';
 
 interface ClubLogoProps {
@@ -32,6 +32,10 @@ export const ClubLogo: React.FC<ClubLogoProps> = ({
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
   const brand = getClubBrand({ id, name, category, logo_url: logoUrl });
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [brand.logoSrc]);
   const dims = SIZE_CLASSES[size];
   const showImage = Boolean(brand.logoSrc && !imgFailed);
 

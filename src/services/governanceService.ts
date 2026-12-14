@@ -1,6 +1,7 @@
 import { supabase } from '../supabaseClient';
 import {
   GovernanceActor,
+  isClubAssignedToCoordinator,
   normalizeAuthorities,
   nowStamp,
   recordAuthorityDecision,
@@ -64,8 +65,7 @@ export const governanceService = {
       });
     }
     if (opts.role === 'coordinator' && opts.assignedClubNames && opts.assignedClubNames.length > 0) {
-      const allowed = new Set(opts.assignedClubNames.map((n) => n.toLowerCase()));
-      return all.filter((p) => allowed.has((p.club_name || '').toLowerCase()));
+      return all.filter((p) => isClubAssignedToCoordinator(p.club_name, opts.assignedClubNames!));
     }
     return all;
   },

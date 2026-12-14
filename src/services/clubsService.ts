@@ -1,13 +1,56 @@
 import { supabase } from '../supabaseClient';
 import { ClubItem, ClubMemberItem, BadgeItem, ClubPostItem } from '../types';
-import { ensureSupabase, recordDbResult, emitChange, cachedRead } from './core';
+import { ensureSupabase, recordDbResult, emitChange, cachedRead, invalidateCache } from './core';
 import { adminService } from './adminService';
+
+const CLUB_LOGO_STORAGE_KEY = 'campuspulse_club_logo_overrides_v1';
+
+function readLocalClubLogos(): Record<string, string> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(CLUB_LOGO_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalClubLogo(clubId: string, logoUrl: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const map = readLocalClubLogos();
+    if (logoUrl) {
+      map[clubId] = logoUrl;
+    } else {
+      delete map[clubId];
+    }
+    window.localStorage.setItem(CLUB_LOGO_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage quota failure
+  }
+}
+
+function isMissingLogoColumnError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const err = error as { code?: string; message?: string };
+  const msg = (err.message || '').toLowerCase();
+  return (err.code === 'PGRST204' || err.code === '42703') && msg.includes('logo_url');
+}
+
+function applyClubLogoOverride(club: ClubItem): ClubItem {
+  if (club.logo_url) return club;
+  const overrides = readLocalClubLogos();
+  const override = overrides[club.id];
+  return override ? { ...club, logo_url: override } : club;
+}
 
 export const clubsService = {
   // --- CLUBS & MEMBERSHIPS ---
   async getClubs(): Promise<ClubItem[]> {
     if (!ensureSupabase('getClubs')) return [];
-    return cachedRead('clubs:all', ['clubs'], async () => {
+    const list = await cachedRead('clubs:all', ['clubs'], async () => {
       try {
         const { data, error } = await supabase.from('clubs').select('*');
         if (recordDbResult(error, 'getClubs') && data) {
@@ -18,6 +61,7 @@ export const clubsService = {
       }
       return [];
     });
+    return list.map(applyClubLogoOverride);
   },
 
   async getClubById(id: string): Promise<ClubItem | null> {
@@ -25,7 +69,7 @@ export const clubsService = {
     try {
       const { data, error } = await supabase.from('clubs').select('*').eq('id', id).maybeSingle();
       if (recordDbResult(error, 'getClubById') && data) {
-        return data as ClubItem;
+        return applyClubLogoOverride(data as ClubItem);
       }
     } catch (e) {
       recordDbResult(e, 'getClubById exception');
@@ -78,16 +122,92 @@ export const clubsService = {
   },
 
   async updateClubContent(clubId: string, description: string): Promise<boolean> {
-    if (!ensureSupabase('updateClubContent')) return false;
-    try {
-      const { error } = await supabase.from('clubs').update({ description }).eq('id', clubId);
-      const ok = recordDbResult(error, 'updateClubContent');
-      if (ok) emitChange('clubs');
-      return ok;
-    } catch (e) {
-      recordDbResult(e, 'updateClubContent exception');
-      return false;
+    const res = await clubsService.updateClubProfile(clubId, { description });
+    return res.ok;
+  },
+
+  async updateClubProfile(
+    clubId: string,
+    updates: { description?: string; logo_url?: string | null }
+  ): Promise<{ ok: boolean; syncedToDb: boolean; warning?: string; error?: string }> {
+    if (!ensureSupabase('updateClubProfile')) {
+      return { ok: false, syncedToDb: false, error: 'Database connection is unavailable.' };
     }
+
+    const payload: Record<string, string | null> = {};
+    if (updates.description !== undefined) payload.description = updates.description;
+    if (updates.logo_url !== undefined) payload.logo_url = updates.logo_url || null;
+
+    if (Object.keys(payload).length === 0) {
+      return { ok: true, syncedToDb: true };
+    }
+
+    try {
+      const { error } = await supabase.from('clubs').update(payload).eq('id', clubId);
+      if (error) {
+        // Live DB may not have `logo_url` column migrated yet; save description to DB and keep logo locally without flagging DB offline.
+        if (updates.logo_url !== undefined && isMissingLogoColumnError(error)) {
+          if (updates.description !== undefined) {
+            const { error: descErr } = await supabase
+              .from('clubs')
+              .update({ description: updates.description })
+              .eq('id', clubId);
+            if (!recordDbResult(descErr, 'updateClubProfile description')) {
+              return { ok: false, syncedToDb: false, error: 'Could not save club description.' };
+            }
+          }
+          writeLocalClubLogo(clubId, updates.logo_url || null);
+          invalidateCache('clubs');
+          emitChange('clubs');
+          await adminService.logAuditEvent('Updated Club Logo Branding', clubId);
+          return {
+            ok: true,
+            syncedToDb: false,
+            warning:
+              'Logo updated for this browser. Run supabase_branding_migration.sql in Supabase SQL Editor so custom club logos sync across all devices.',
+          };
+        }
+
+        recordDbResult(error, 'updateClubProfile');
+        return { ok: false, syncedToDb: false, error: error.message || 'Could not update club profile.' };
+      }
+
+      recordDbResult(null, 'updateClubProfile');
+      if (updates.logo_url !== undefined) {
+        writeLocalClubLogo(clubId, null);
+      }
+      invalidateCache('clubs');
+      emitChange('clubs');
+      const actionLabel =
+        updates.logo_url !== undefined && updates.description !== undefined
+          ? 'Updated Club Profile & Logo'
+          : updates.logo_url !== undefined
+          ? 'Updated Club Logo'
+          : 'Updated Club Description';
+      await adminService.logAuditEvent(actionLabel, clubId);
+      return { ok: true, syncedToDb: true };
+    } catch (e) {
+      recordDbResult(e, 'updateClubProfile exception');
+      return { ok: false, syncedToDb: false, error: 'Unexpected error while saving club profile.' };
+    }
+  },
+
+  async updateClubLogoByName(
+    clubName: string,
+    logoUrl: string | null
+  ): Promise<{ ok: boolean; syncedToDb: boolean; warning?: string; error?: string }> {
+    const allClubs = await clubsService.getClubs();
+    const normalized = clubName.trim().toLowerCase();
+    const matched = allClubs.find(
+      (c) =>
+        c.name.trim().toLowerCase() === normalized ||
+        c.name.trim().toLowerCase().includes(normalized) ||
+        normalized.includes(c.name.trim().toLowerCase())
+    );
+    if (!matched) {
+      return { ok: false, syncedToDb: false, error: 'No matching directory club found for this charter.' };
+    }
+    return clubsService.updateClubProfile(matched.id, { logo_url: logoUrl });
   },
 
   async getClubMembers(clubId: string = 'club-sports'): Promise<ClubMemberItem[]> {
@@ -157,7 +277,10 @@ export const clubsService = {
     if (!ensureSupabase('getBadges')) return [];
     const list = await cachedRead<BadgeItem[]>('clubs:badges', ['clubs'], async () => {
       try {
-        const { data, error } = await supabase.from('badges').select('*');
+        const { data, error } = await supabase
+          .from('badges')
+          .select('*')
+          .order('created_at', { ascending: false });
         if (recordDbResult(error, 'getBadges') && data) {
           return data as BadgeItem[];
         }
@@ -172,6 +295,64 @@ export const clubsService = {
     return list;
   },
 
+  async createBadge(
+    input: Omit<BadgeItem, 'id'>
+  ): Promise<{ badge?: BadgeItem; error?: string }> {
+    if (!ensureSupabase('createBadge')) {
+      return { error: 'Database connection is unavailable.' };
+    }
+    const created: BadgeItem = {
+      ...input,
+      id: `bdg-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+    };
+    try {
+      const { error } = await supabase.from('badges').insert([created]);
+      if (error) {
+        recordDbResult(error, 'createBadge');
+        return { error: error.message || 'Could not create badge.' };
+      }
+      recordDbResult(null, 'createBadge');
+      await adminService.logAuditEvent(`Issued Badge (${created.name})`, created.code);
+      invalidateCache('clubs');
+      emitChange('clubs');
+      return { badge: created };
+    } catch (e) {
+      recordDbResult(e, 'createBadge exception');
+      return { error: 'Unexpected error while creating badge.' };
+    }
+  },
+
+  async updateBadge(
+    id: string,
+    updates: Partial<Omit<BadgeItem, 'id'>>
+  ): Promise<{ ok: boolean; error?: string }> {
+    if (!ensureSupabase('updateBadge')) {
+      return { ok: false, error: 'Database connection is unavailable.' };
+    }
+    const payload: Record<string, string | null | undefined> = { ...updates };
+    if (updates.status === 'Issued' && updates.revoke_reason === undefined) {
+      payload.revoke_reason = null;
+    }
+    try {
+      const { error } = await supabase.from('badges').update(payload).eq('id', id);
+      if (error) {
+        recordDbResult(error, 'updateBadge');
+        return { ok: false, error: error.message || 'Could not update badge.' };
+      }
+      recordDbResult(null, 'updateBadge');
+      await adminService.logAuditEvent(
+        `Updated Badge (${updates.name || updates.status || id})`,
+        updates.code || id
+      );
+      invalidateCache('clubs');
+      emitChange('clubs');
+      return { ok: true };
+    } catch (e) {
+      recordDbResult(e, 'updateBadge exception');
+      return { ok: false, error: 'Unexpected error while updating badge.' };
+    }
+  },
+
   async revokeBadge(id: string, reason: string): Promise<boolean> {
     if (!ensureSupabase('revokeBadge')) return false;
     try {
@@ -182,16 +363,42 @@ export const clubsService = {
         .maybeSingle();
       const { error } = await supabase
         .from('badges')
-        .update({ status: 'Revoked', revocation_reason: reason })
+        .update({ status: 'Revoked', revoke_reason: reason })
         .eq('id', id);
       const ok = recordDbResult(error, 'revokeBadge');
       if (ok) {
         await adminService.logAuditEvent(`Revoked Badge (${reason})`, target?.code || id);
+        invalidateCache('clubs');
         emitChange('clubs');
       }
       return ok;
     } catch (e) {
       recordDbResult(e, 'revokeBadge exception');
+      return false;
+    }
+  },
+
+  async deleteBadge(id: string): Promise<boolean> {
+    if (!ensureSupabase('deleteBadge')) return false;
+    try {
+      const { data: target } = await supabase
+        .from('badges')
+        .select('code, name')
+        .eq('id', id)
+        .maybeSingle();
+      const { error } = await supabase.from('badges').delete().eq('id', id);
+      const ok = recordDbResult(error, 'deleteBadge');
+      if (ok) {
+        await adminService.logAuditEvent(
+          `Deleted Badge (${target?.name || id})`,
+          target?.code || id
+        );
+        invalidateCache('clubs');
+        emitChange('clubs');
+      }
+      return ok;
+    } catch (e) {
+      recordDbResult(e, 'deleteBadge exception');
       return false;
     }
   },

@@ -7,6 +7,7 @@ import { ProposalItem, ProposalDocument } from '../../types';
 import { getEventCoverImage } from '../../utils/eventImages';
 import { DocumentViewerModal } from '../../components/DocumentViewerModal';
 import { getProposalDocuments } from '../../utils/documentUtils';
+import { isClubAssignedToCoordinator } from '../../utils/governance';
 
 export const ProposalReviewRouting: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -40,13 +41,14 @@ export const ProposalReviewRouting: React.FC = () => {
           const mine = official
             .filter((c) => (c.coordinator || '').toLowerCase() === (user?.name || '').toLowerCase())
             .map((c) => c.name);
-          if (mine.length > 0 && !mine.some((c) => c.toLowerCase() === (data.club_name || '').toLowerCase())) {
+          if (mine.length > 0 && !isClubAssignedToCoordinator(data.club_name, mine)) {
             setFormError(
               `${user?.name || 'Coordinator'} is not assigned to ${data.club_name}. This proposal belongs to another coordinator's queue — decisions are disabled.`
             );
             setReadOnly(true);
             setProposal(data);
           } else {
+            setReadOnly(false);
             setProposal(data);
           }
         } else {

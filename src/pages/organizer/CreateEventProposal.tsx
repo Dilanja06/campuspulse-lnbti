@@ -2,9 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { OrganizerLayout } from '../../components/OrganizerLayout';
 import { useAuth } from '../../context/AuthContext';
-import { ProposalItem, EventItem } from '../../types';
+import { ProposalItem, EventItem, OfficialClubRecord } from '../../types';
 import { dataService } from '../../services/dataService';
 import { getEventCoverImage } from '../../utils/eventImages';
+import { clubNamesMatch } from '../../utils/governance';
 
 export const CreateEventProposal: React.FC = () => {
   const navigate = useNavigate();
@@ -39,6 +40,7 @@ export const CreateEventProposal: React.FC = () => {
   const [clubs, setClubs] = useState<{ id: string; name: string }[]>([
     { id: user?.club_id || 'club-sports', name: user?.club_name || 'University Sports Council' },
   ]);
+  const [officialClubs, setOfficialClubs] = useState<OfficialClubRecord[]>([]);
 
   const [showPreview, setShowPreview] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -57,11 +59,14 @@ export const CreateEventProposal: React.FC = () => {
     dataService.getClubs().then((loaded) => {
       // C1 — restrict to the officer's own club even if the directory lists more.
       const own = loaded.filter(
-        (c) => c.id === clubId || c.name === (user?.club_name || '')
+        (c) => c.id === clubId || clubNamesMatch(c.name, user?.club_name)
       );
       if (own.length > 0) {
         setClubs(own.map((c) => ({ id: c.id, name: c.name })));
       }
+    });
+    dataService.getOfficialClubs().then((off) => {
+      setOfficialClubs(off);
     });
     dataService.getEvents().then((evs) => {
       setExistingEvents(evs);
@@ -75,7 +80,12 @@ export const CreateEventProposal: React.FC = () => {
       ev.start_date === eventDate
   );
 
-  const selectedClub = clubs.find((c) => c.id === clubId)?.name || 'Computer Society (CS)';
+  const selectedClub =
+    clubs.find((c) => c.id === clubId)?.name ||
+    clubs[0]?.name ||
+    user?.club_name ||
+    'University Sports Council';
+  const matchedOfficialClub = officialClubs.find((oc) => clubNamesMatch(oc.name, selectedClub));
   const fallbackPreviewImg = getEventCoverImage({ category });
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -119,10 +129,12 @@ export const CreateEventProposal: React.FC = () => {
 
     try {
       const statusVal: ProposalItem['status'] = asDraft ? 'Draft' : 'Pending Review';
+      // Align with chartered club name in `official_clubs` when matched so Coordinator RLS & queues always match
+      const canonicalClubName = matchedOfficialClub?.name || selectedClub;
       const created = await dataService.createProposal({
         title: title.trim(),
         club_id: clubId,
-        club_name: selectedClub,
+        club_name: canonicalClubName,
         category,
         event_date: eventDate,
         time,
@@ -153,8 +165,29 @@ export const CreateEventProposal: React.FC = () => {
     }
   };
 
+  const handleNextStep = (e?: React.MouseEvent<HTMLButtonElement>) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    if (activeStep === 1 && !title.trim()) {
+      setErrorMsg('Please enter an Event Title before continuing.');
+      return;
+    }
+    setErrorMsg('');
+    setActiveStep((prev) => (prev < 3 ? ((prev + 1) as 2 | 3) : 3));
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    // Never auto-submit before reaching Step 3 (Flyer & Proposal PDF upload)
+    if (activeStep < 3) {
+      handleNextStep();
+      return;
+    }
+    if (uploadingImage || uploadingDoc) {
+      return;
+    }
     submitProposal(false);
   };
 
@@ -472,19 +505,25 @@ export const CreateEventProposal: React.FC = () => {
             <div className="flex items-center gap-sm">
               {activeStep < 3 ? (
                 <button
+                  key="btn-continue-step"
                   type="button"
-                  onClick={() => setActiveStep((activeStep + 1) as 2 | 3)}
+                  onClick={handleNextStep}
                   className="px-lg py-sm rounded bg-light-primary text-light-on-primary font-label text-label-md font-semibold border-0 cursor-pointer hover:bg-light-primary-container"
                 >
                   Continue Step →
                 </button>
               ) : (
                 <button
+                  key="btn-submit-proposal"
                   type="submit"
-                  disabled={isSubmitting}
-                  className="px-xl py-sm rounded bg-light-primary text-light-on-primary font-label text-label-lg font-semibold border-0 cursor-pointer hover:bg-light-primary-container"
+                  disabled={isSubmitting || uploadingImage || uploadingDoc}
+                  className="px-xl py-sm rounded bg-light-primary text-light-on-primary font-label text-label-lg font-semibold border-0 cursor-pointer hover:bg-light-primary-container disabled:opacity-50"
                 >
-                  {isSubmitting ? 'Submitting Proposal...' : 'Submit Proposal for Review'}
+                  {uploadingImage || uploadingDoc
+                    ? 'Uploading Files...'
+                    : isSubmitting
+                    ? 'Submitting Proposal...'
+                    : 'Submit Proposal for Review'}
                 </button>
               )}
             </div>

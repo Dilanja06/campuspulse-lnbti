@@ -23,7 +23,12 @@ vi.mock('../supabaseClient', async () => {
 import { supabase } from '../supabaseClient';
 import { dataService } from '../services/dataService';
 import { mintQrToken, verifyQrToken, qrSigningSecret } from '../utils/qrSigning';
-import { unanimityProgress, requireGovernanceActor } from '../utils/governance';
+import {
+  unanimityProgress,
+  requireGovernanceActor,
+  clubNamesMatch,
+  isClubAssignedToCoordinator,
+} from '../utils/governance';
 import type { ProposalItem } from '../types';
 
 const ORGANIZER_SPORTS = { name: 'Nethmi Perera', role: 'organizer' as const, club_id: 'club-sports', club_name: 'Sports Club' };
@@ -94,6 +99,26 @@ describe('C1/C7 — club scoping + actor guards', () => {
   it('requireGovernanceActor blocks wrong roles without a session', () => {
     expect(requireGovernanceActor(null, ['coordinator']).ok).toBe(false);
     expect(requireGovernanceActor({ name: 'X', role: 'verification' }, ['coordinator']).ok).toBe(false);
+  });
+
+  it('matches directory club names ("University Sports Council") with official charters ("Sports Club") without cross-club leakage', async () => {
+    expect(clubNamesMatch('University Sports Council', 'Sports Club')).toBe(true);
+    expect(clubNamesMatch('IEEE Student Branch', 'IEEE Club')).toBe(true);
+    expect(clubNamesMatch('University Sports Council', 'Robotics Society')).toBe(false);
+
+    await freshProposal('club-sports', 'University Sports Council');
+    await freshProposal('club-drama', 'University Drama Society');
+
+    const assigned = ['Sports Club', 'IEEE Student Branch', 'Robotics Society'];
+    expect(isClubAssignedToCoordinator('University Sports Council', assigned)).toBe(true);
+    expect(isClubAssignedToCoordinator('University Drama Society', assigned)).toBe(false);
+
+    const coordVisible = await dataService.getProposalsScoped({
+      role: 'coordinator',
+      assignedClubNames: assigned,
+    });
+    expect(coordVisible.length).toBe(1);
+    expect(coordVisible[0].club_name).toBe('University Sports Council');
   });
 });
 
